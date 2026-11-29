@@ -1,7 +1,8 @@
 # Modèle de configuration de la base de données.
 # 1. Copier ce fichier et renommer la copie en : bd.properties (même dossier)
 # 2. Remplir les 3 valeurs avec les identifiants donnés par l'encadrant
+# (useUnicode et characterEncoding servent pour les accents : Bœuf, Épouvantail...)
 # 3. Ne JAMAIS envoyer bd.properties sur GitHub (il est dans le .gitignore)
-url=jdbc:mysql://nemrod.ens2m.fr:3306/NOM_DE_LA_BASE?serverTimezone=UTC
+url=jdbc:mysql://nemrod.ens2m.fr:3306/NOM_DE_LA_BASE?serverTimezone=UTC&useUnicode=true&characterEncoding=UTF-8
 utilisateur=
 motdepasse=
