@@ -41,7 +41,7 @@ entity "PION" as PION {
   protege_carte : BOOLEAN
   tours_epouvantail : TINYINT
   cible_appat : BOOLEAN
-  rang : TINYINT (NULL)
+  rang : TINYINT (0 = pas fini)
   score : INT
 }
 
@@ -107,7 +107,7 @@ entity "ACTION" as ACTION {
   <i>FK</i> #id_pion_cible : INT (NULL)
   num_tour : INT
   type : VARCHAR(20)
-  texte : VARCHAR(150)
+  texte : VARCHAR(255)
   date_action : DATETIME
 }
 
