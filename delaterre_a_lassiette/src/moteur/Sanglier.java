@@ -6,10 +6,16 @@
 package moteur;
 
 /**
- * Le Sanglier, monstre de la Ferme (Version 1) : il vole 1 ingrédient,
- * ou fait reculer de 2 cases si la cible n'a rien.
+ * Le Sanglier, monstre de la Ferme (Version 1) : il fait reculer la cible de 2 cases.
+ * <p>
+ * Règle choisie le 23/11 (à valider par le PO) : le Sanglier ne vole plus d'ingrédient.
+ * Avec le vol, le dernier joueur resté dans la Ferme perdait ses ingrédients presque
+ * à chaque tour et la partie ne finissait pas (simulations : des centaines de tours).
  */
 public class Sanglier extends Monstre {
+
+    /** Nombre de cases de recul. */
+    public static final int RECUL = 2;
 
     /**
      * Crée le Sanglier à sa place de repos.
@@ -26,8 +32,17 @@ public class Sanglier extends Monstre {
         return "SANGLIER";
     }
 
+    /**
+     * La cible recule de 2 cases, sauf si un Épouvantail la protège.
+     * Le message du journal est écrit par Jeu, qui compare la cible avant et après.
+     *
+     * @param cible pion visé
+     * @param jeu la partie en cours
+     */
     @Override
     public void agir(Pion cible, Jeu jeu) {
-        // TODO IG-4 : if (cible.perdreIngredient() == null) { cible.reculer(2); }
+        if (cible.getToursEpouvantail() == 0) {
+            cible.reculer(RECUL);
+        }
     }
 }

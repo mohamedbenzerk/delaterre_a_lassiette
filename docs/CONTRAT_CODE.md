@@ -51,9 +51,8 @@ delaterre_a_lassiette/
 | moteur | `Plateau`, `Pion`, `Pioche`, `Jeu`, `TestMoteur` | DevMO |
 | moteur | `Carte` + `CarteMouvement`, `CarteAttaque` (`CarteSecheresse`, `CartePanne`, `CarteVol`, `CarteAppat`), `CarteDefense` (`CarteBouclier`, `CarteEpouvantail`) | DevMO |
 | moteur | `TileMap`, `Monstre`, `Sanglier`, `GestionMonstres` (+ `Tempete`, `Rat` en version complète) | DevIG_MONSTER |
-| ig | `FenetreDeJeu`, `PanneauPlateau`, `PanneauHUD` | DevIG_MONSTER |
-| ig | `EcranConnexion`, `EcranChoixRecette`, `EcranClassement` | SM |
-| ig | `EcranSalleAttente` | DevBDD |
+| ig | `FenetreDeJeu`, `PanneauPlateau`, `PanneauHUD`, `Theme` | DevIG_MONSTER |
+| ig | `EcranAccueil`, `EcranConnexion`, `EcranSalleAttente`, `EcranChoixRecette`, `EcranClassement` | DevIG_MONSTER (décision du 23/11 : toute l'interface est faite par la partie IG ; DevBDD ne fait que le package `sql`) |
 | sql | `ConnexionBD`, `JoueurSQL`, `PartieSQL`, `PionSQL`, `CarteSQL`, `RecetteSQL`, `MonstreSQL`, `ActionSQL`, `LigneAction`, `TestSQL` | DevBDD |
 
 DevMO crée d'abord **toutes** ces classes vides avec les signatures ci-dessous (tâche MO-0, avant le 14/11). Ensuite chacun remplit les siennes.
@@ -183,7 +182,7 @@ public abstract class Monstre implements Dessinable, Animable {
     public abstract void agir(Pion cible, Jeu jeu);
     public int getX()   public int getY()
 }
-public class Sanglier extends Monstre { }          // agir : la cible perd 1 ingrédient, sinon recule de 2
+public class Sanglier extends Monstre { }          // agir : la cible recule de 2 cases (règle du 23/11)
 
 public class GestionMonstres implements Dessinable, Animable {
     public GestionMonstres(Plateau plateau)        // Version 1 : crée seulement le Sanglier
@@ -192,17 +191,20 @@ public class GestionMonstres implements Dessinable, Animable {
 }
 ```
 
-Règles du monstre en **Version 1** : après chaque tour complet, 1 chance sur 2 ; la cible est tirée parmi les pions **de la Ferme**, le joueur en tête compte 2 fois ; un pion `cibleAppat` est choisi en priorité ; si la cible a `toursEpouvantail > 0`, le Sanglier repart sans rien faire ; s'il n'y a personne dans la Ferme, il dort.
+Règles du monstre en **Version 1** : après chaque tour complet, 1 chance sur 2 ; la cible est tirée parmi les pions **de la Ferme**, le joueur en tête compte 2 fois ; un pion `cibleAppat` est **toujours** choisi en priorité, avant le tirage 1 sur 2 (texte de la carte : « Le monstre ira chez la cible ») ; si la cible a `toursEpouvantail > 0`, le Sanglier repart sans rien faire ; s'il n'y a personne dans la Ferme, il dort. Effet : la cible **recule de 2 cases** (il ne vole plus d'ingrédient depuis le 23/11).
 
 ## 5. Signatures — package `ig`
 
 ```java
-public class FenetreDeJeu extends JFrame implements ActionListener {   // DevIG_MONSTER
-    public FenetreDeJeu()                          // Timer 40 ms, CardLayout, fenêtre 1280 x 640
-    public static void main(String[] args)
-    public void afficherEcran(String nom)          // "CONNEXION", "SALLE", "RECETTE", "JEU", "CLASSEMENT"
+public final class FenetreDeJeu extends JFrame implements ActionListener {   // DevIG_MONSTER
+    public FenetreDeJeu()                          // Timer 40 ms, CardLayout, fenêtre 1280 x 640, commence sur l'ACCUEIL
+    public static void main(String[] args)         // argument --demo-sanglier : démo IG-3 (le Sanglier se déplace sans effet)
+    public void afficherEcran(String nom)          // "ACCUEIL", "CONNEXION", "SALLE", "RECETTE", "JEU", "CLASSEMENT"
     public void demarrerPartie(int idPartie, int idPionLocal)
     public void demarrerPartieLocale()             // jeu = new Jeu() ; pour tester sans base
+    public void retourAccueil()                    // oublie la partie et revient à l'accueil
+    public void quitter()                          // ferme la base et quitte
+    public void afficherErreur(String message)
     public int getIdJoueur()   public void setIdJoueur(int id)
     public int getIdPartie()   public void setIdPartie(int id)
     public int getIdPion()     public void setIdPion(int id)
@@ -211,10 +213,12 @@ public class FenetreDeJeu extends JFrame implements ActionListener {   // DevIG_
 public class PanneauPlateau extends JPanel { public PanneauPlateau()  public void setJeu(Jeu jeu) }      // DevIG_MONSTER, 960 x 640
 public class PanneauHUD extends JPanel implements MouseListener { public PanneauHUD()  public void setJeu(Jeu jeu) }   // DevIG_MONSTER, 320 x 640
 
-public class EcranConnexion    extends JPanel { public EcranConnexion(FenetreDeJeu fenetre) }      // SM
-public class EcranSalleAttente extends JPanel { public EcranSalleAttente(FenetreDeJeu fenetre) }   // DevBDD
-public class EcranChoixRecette extends JPanel { public EcranChoixRecette(FenetreDeJeu fenetre) }   // SM
-public class EcranClassement   extends JPanel { public EcranClassement(FenetreDeJeu fenetre) }     // SM
+public final class EcranAccueil      extends JPanel { public EcranAccueil(FenetreDeJeu fenetre) }        // titre, image du plateau, réseau / local / quitter
+public final class EcranConnexion    extends JPanel { public EcranConnexion(FenetreDeJeu fenetre) }      // pseudo → JoueurSQL.connecter
+public final class EcranSalleAttente extends JPanel { public EcranSalleAttente(FenetreDeJeu fenetre) }   // créer / rejoindre, Prêt, Lancer (hôte)
+public final class EcranChoixRecette extends JPanel { public EcranChoixRecette(FenetreDeJeu fenetre) }   // 4 fiches → PionSQL.setRecette
+public final class EcranClassement   extends JPanel { public EcranClassement(FenetreDeJeu fenetre) }     // victoire / rang, scores
+// Toutes ces classes sont écrites par DevIG_MONSTER. Theme (package ig) regroupe couleurs et polices.
 ```
 
 ## 6. Signatures — package `sql` (DevBDD)
@@ -287,13 +291,13 @@ public class LigneAction {                                   // une ligne de la 
 - Les reculs dus à une attaque (Sécheresse, Bouchon, monstre) n'appliquent **pas** l'effet de la case d'arrivée.
 - **Vol** n'agit que si la cible est dans la Ferme. Un **Bouclier** est consommé par la première attaque qui aurait eu un effet.
 - **Score** : 1er = 100, 2e = 70, 3e = 40, 4e = 10 points. Le 4e est classé d'après son avance quand 3 joueurs ont fini.
-- `CarteMouvement.RECOLTE_EN_PASSANT` (faux par défaut) : mettre vrai pour récolter aussi les ingrédients des cases où l'on passe (parties plus courtes).
+- **Règles du 23/11** (choisies pour que la partie finisse, à valider par le PO) : le **Sanglier fait reculer de 2 cases** (il ne vole plus) et on **récolte en passant** sur une case utile (`CarteMouvement.RECOLTE_EN_PASSANT = true`). En simulation, une partie dure environ 45 à 70 tours au lieu de plusieurs centaines.
 
 **Pour DevIG_MONSTER (monstres)** :
 
 - `Jeu` décompte lui-même `toursEpouvantail` et remet `cibleAppat` à faux **après chaque tour du monstre** : `GestionMonstres` ne doit pas le refaire.
 - `tourDuMonstre(...)` renvoie la cible (ou `null`) ; `Jeu` attend que `estEnMouvement()` soit faux, puis écrit lui-même l'action `"MONSTRE"` dans le journal.
-- `agir()` peut écrire dans le journal avec `jeu.ajouterAuJournal(...)`. Images : `Images.charger("resources/sprites/sanglier.png")`.
+- Le message du monstre est écrit par `Jeu` (il compare la cible avant et après) : `agir()` n'écrit rien dans le journal.
 
 **Pour DevBDD (base)** :
 
@@ -302,6 +306,17 @@ public class LigneAction {                                   // une ligne de la 
 - `PionSQL.listerPions` : cartes créées avec `Carte.creer(...)` ; ingrédients de l'inventaire pris dans la recette du pion (mêmes `id_ingredient` que la base).
 - `MonstreSQL.initialiser(idPartie)` est appelé par la salle d'attente au lancement (BDD-4), pas par `Jeu`.
 
-**Pour SM (écrans)** :
+**Ce que les écrans attendent du package `sql`** (DevBDD) :
 
-- `EcranClassement` affiche `jeu.getClassement()` et enregistre le résultat du joueur de ce PC : `new JoueurSQL().enregistrerResultat(fenetre.getIdJoueur(), jeu.getPionLocal().getRang())`.
+- `JoueurSQL.connecter` renvoie un id > 0, ou -1 si la base ne répond pas (l'écran affiche alors un message).
+- `PartieSQL.creer` crée aussi le pion de l'hôte (ordre 1, couleur BLEU) ; `rejoindre` renvoie -1 si la partie est pleine (4) ou déjà lancée.
+- `PartieSQL.listerEnAttente` ne renvoie que les parties à l'état `ATTENTE` : `{id_partie, nom, nb_joueurs}`.
+- `PionSQL.listerPions` remplit aussi `pret` et la recette (null tant que le joueur n'a pas choisi) : la salle d'attente et le choix de la recette s'en servent.
+- États de la partie : `ATTENTE` → (l'hôte clique Lancer) `CHOIX_RECETTE` → (tout le monde a choisi, l'hôte passe) `EN_COURS` → `TERMINEE`.
+- `EcranClassement` enregistre le résultat du joueur de ce PC une seule fois : `JoueurSQL.enregistrerResultat(idJoueur, rang)`.
+
+## 9. Intégration finale (29/11)
+
+- Versions réunies : moteur (DevMO), package `sql` + scripts `docs/sql` (DevBDD), interface et monstre (DevIG_MONSTER, avec ses améliorations : `g.create()` / `dispose()` dans les panneaux, clic gauche seulement, tileset lu d'après sa largeur, cible du monstre gardée pendant son trajet, démo `--demo-sanglier`).
+- Vérifié sur une vraie base MariaDB avec les scripts de DevBDD : `TestSQL` 40/40, `TestMoteur` 51/51, deux parties complètes sur 4 programmes séparés (connexion → salle → recette → jeu → classement) avec le même classement et le même journal sur les 4 postes.
+- Correction : `EcranSalleAttente` relit les joueurs juste avant « Lancer la partie » (un joueur arrivé au dernier moment ne part plus sans être prêt).

@@ -12,11 +12,11 @@ package moteur;
 public class CarteMouvement extends Carte {
 
     /**
-     * Règle de récolte, à valider par l'équipe.
-     * false (règle actuelle) : on récolte seulement l'ingrédient de la case où l'on s'arrête.
+     * Règle de récolte (choisie le 23/11 avec le nouveau Sanglier, à valider par le PO).
      * true : on récolte aussi les ingrédients utiles des cases où l'on passe (partie plus courte).
+     * false : on récolte seulement l'ingrédient de la case où l'on s'arrête.
      */
-    public static final boolean RECOLTE_EN_PASSANT = false;
+    public static final boolean RECOLTE_EN_PASSANT = true;
 
     /**
      * Crée une carte Mouvement.

@@ -67,6 +67,7 @@ public final class Jeu {
 
     private final int idPartie;
     private final boolean enReseau;
+    private final boolean demonstrationSanglier;
     private final Plateau plateau;
     private final List<Pion> pions;
     private Pion pionLocal;
@@ -96,8 +97,27 @@ public final class Jeu {
      * et estMonTour() est vrai dès que le jeu attend une carte.
      */
     public Jeu() {
+        this(false);
+    }
+
+    /**
+     * Partie locale de démonstration (Release 1, IG-3) : le Sanglier se déplace à chaque tour, sans effet.
+     *
+     * @return la partie de démonstration
+     */
+    public static Jeu demonstrationSanglier() {
+        return new Jeu(true);
+    }
+
+    /** @return vrai pour la partie de démonstration du Sanglier */
+    boolean estDemonstrationSanglier() {
+        return demonstrationSanglier;
+    }
+
+    private Jeu(boolean demonstrationSanglier) {
         this.idPartie = 0;
         this.enReseau = false;
+        this.demonstrationSanglier = demonstrationSanglier;
         this.partieSQL = null;
         this.pionSQL = null;
         this.carteSQL = null;
@@ -120,7 +140,9 @@ public final class Jeu {
         this.ordreCourant = 1;
         this.numTour = 1;
         this.phase = Phase.JOUEUR;
-        ajouterLigneJournal("Partie locale à 4 joueurs. " + getPionCourant() + " commence.");
+        String introduction = demonstrationSanglier ? "Démo : le Sanglier se déplace sans attaquer."
+                : "Partie locale à 4 joueurs.";
+        ajouterLigneJournal(introduction + " " + getPionCourant() + " commence.");
     }
 
     /**
@@ -133,6 +155,7 @@ public final class Jeu {
     public Jeu(int idPartie, int idPionLocal) {
         this.idPartie = idPartie;
         this.enReseau = true;
+        this.demonstrationSanglier = false;
         this.partieSQL = new PartieSQL();
         this.pionSQL = new PionSQL();
         this.carteSQL = new CarteSQL();
@@ -167,6 +190,9 @@ public final class Jeu {
             sauvegarderMain(pionLocal);
         }
         lireNouvellesActions(false);
+        if (journal.isEmpty()) {
+            ajouterLigneJournal("La partie commence. " + getPionCourant() + " joue en premier.");
+        }
         this.derniereLecture = System.currentTimeMillis();
     }
 
@@ -459,6 +485,8 @@ public final class Jeu {
         cibleMonstre = null;
         if (cible == null) {
             noter("MONSTRE", null, null, null, "Tour du monstre : il n'attaque personne.");
+        } else if (demonstrationSanglier) {
+            noter("MONSTRE", null, null, cible, "Le Sanglier rejoint " + cible + " puis rentre à son abri.");
         } else {
             String texte = "Tour du monstre : le " + nomMonstre(cible.getZone()) + " attaque " + cible
                     + " : " + decrireEffet(avant.get(cible.getId()), cible);
