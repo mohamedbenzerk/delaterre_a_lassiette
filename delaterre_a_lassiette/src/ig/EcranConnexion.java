@@ -1,115 +1,75 @@
 /*
  * De la terre à l'assiette — projet INFO2 (SUPMICROTECH-ENSMM)
- * Propriétaire de ce fichier : DevIG_MONSTER (IG-1 à IG-4).
- * Signatures publiques fixées par docs/CONTRAT_CODE.md : ne pas les changer sans DevMO.
+ * Version 2 : jeu de dés.
  */
 package ig;
 
 import java.awt.Color;
-import java.awt.Graphics;
 import java.awt.Graphics2D;
-import java.awt.event.ComponentAdapter;
-import java.awt.event.ComponentEvent;
-import javax.swing.BorderFactory;
-import javax.swing.JButton;
-import javax.swing.JLabel;
-import javax.swing.JPanel;
-import javax.swing.JTextField;
+import java.awt.event.KeyEvent;
+import moteur.Images;
 import sql.JoueurSQL;
 
 /**
- * Écran de connexion : le joueur saisit son pseudo (JoueurSQL.connecter),
- * puis va dans la salle d'attente.
+ * Connexion pour jouer en réseau : le joueur donne son pseudo (créé dans la table JOUEUR s'il est nouveau).
  */
-public final class EcranConnexion extends JPanel {
+public final class EcranConnexion extends Ecran {
 
     private static final int LONGUEUR_MAX = 20;
-    private static final int X_BOITE = 410;
-    private static final int Y_BOITE = 150;
-    private static final int LARGEUR_BOITE = 460;
-    private static final int HAUTEUR_BOITE = 330;
+    private static final double X = 390;
+    private static final double Y = 170;
+    private static final double L = 500;
+    private static final double H = 380;
 
-    private final FenetreDeJeu fenetre;
-    private final JTextField champPseudo;
-    private final JLabel message;
+    private final ChampTexte champPseudo;
 
     /**
-     * Crée l'écran.
-     *
-     * @param fenetre fenêtre principale (changement d'écran, identifiants de session)
+     * @param fenetre la fenêtre du jeu
      */
     public EcranConnexion(FenetreDeJeu fenetre) {
-        this.fenetre = fenetre;
-        setLayout(null);
-
-        JButton retour = Theme.bouton("Accueil", Theme.BRUN);
-        retour.setBounds(20, 24, 140, 36);
-        retour.addActionListener(e -> fenetre.afficherEcran(FenetreDeJeu.ACCUEIL));
-        add(retour);
-
-        JLabel titre = Theme.texte("Connexion", Theme.TITRE, Theme.VERT);
-        titre.setBounds(X_BOITE, Y_BOITE + 20, LARGEUR_BOITE, 50);
-        add(titre);
-
-        JLabel invite = Theme.texte("Ton pseudo (2 à 20 caractères) :", Theme.NORMAL, Theme.TEXTE);
-        invite.setBounds(X_BOITE, Y_BOITE + 95, LARGEUR_BOITE, 24);
-        add(invite);
-
-        champPseudo = new JTextField();
-        champPseudo.setFont(Theme.SOUS_TITRE);
-        champPseudo.setHorizontalAlignment(JTextField.CENTER);
-        champPseudo.setBorder(BorderFactory.createLineBorder(Theme.VERT, 2));
-        champPseudo.setBounds(X_BOITE + 60, Y_BOITE + 125, LARGEUR_BOITE - 120, 44);
-        champPseudo.addActionListener(e -> seConnecter());
-        add(champPseudo);
-
-        JButton connexion = Theme.bouton("Se connecter", Theme.VERT);
-        connexion.setBounds(X_BOITE + 110, Y_BOITE + 190, LARGEUR_BOITE - 220, 46);
-        connexion.addActionListener(e -> seConnecter());
-        add(connexion);
-
-        message = Theme.texte(" ", Theme.PETIT, Theme.ROUGE);
-        message.setBounds(X_BOITE + 10, Y_BOITE + 250, LARGEUR_BOITE - 20, 60);
-        add(message);
-
-        addComponentListener(new ComponentAdapter() {
-            @Override
-            public void componentShown(ComponentEvent e) {
-                message.setText(" ");
-                champPseudo.requestFocusInWindow();
-            }
-        });
+        super(fenetre);
+        ajouter(new Bouton("Accueil", null, Theme.BOIS, 20, 20, 150, 44, fenetre::retourAccueil));
+        champPseudo = ajouter(new ChampTexte("Ton pseudo", LONGUEUR_MAX, X + 70, Y + 170, L - 140, 54));
+        champPseudo.setAction(this::seConnecter);
+        ajouter(new Bouton("Se connecter", null, Theme.VERT, X + 110, Y + 250, L - 220, 56, this::seConnecter));
     }
 
-    /**
-     * Vérifie le pseudo, puis connecte le joueur (il est créé s'il n'existe pas).
-     */
     private void seConnecter() {
-        String pseudo = champPseudo.getText().trim();
-        if (pseudo.length() < 2 || pseudo.length() > LONGUEUR_MAX || !pseudo.matches("[\\p{L}0-9 _-]+")) {
-            message.setText("Pseudo de 2 à 20 caractères : lettres, chiffres, espace, - ou _.");
+        String pseudo = champPseudo.getTexte();
+        if (pseudo.length() < 2 || !pseudo.matches("[\\p{L}0-9 _'.-]+")) {
+            afficherMessage("Pseudo de 2 à 20 caractères : lettres, chiffres, espace, - ou _.", Theme.BOIS);
             return;
         }
         int idJoueur = new JoueurSQL().connecter(pseudo);
         if (idJoueur <= 0) {
-            message.setText("<html><center>Connexion à la base impossible. Vérifie bd.properties et le réseau "
-                    + "de l'école,<br>ou lance une partie locale depuis l'accueil.</center></html>");
+            afficherMessage("Connexion à la base impossible. Vérifie bd.properties et le réseau de l'école, "
+                    + "ou lance une partie locale depuis l'accueil.", Theme.ROUGE);
             return;
         }
         fenetre.setIdJoueur(idJoueur);
+        fenetre.setPseudo(pseudo);
         fenetre.setIdPartie(0);
         fenetre.setIdPion(0);
-        fenetre.afficherEcran(FenetreDeJeu.SALLE);
+        fenetre.allerSalle();
     }
 
     @Override
-    protected void paintComponent(Graphics g) {
-        super.paintComponent(g);
-        Theme.peindreFond(g, this);
-        Graphics2D g2 = Theme.lisser(g);
-        g2.setColor(Color.WHITE);
-        g2.fillRoundRect(X_BOITE, Y_BOITE, LARGEUR_BOITE, HAUTEUR_BOITE, 24, 24);
-        g2.setColor(Theme.CREME_FONCE);
-        g2.drawRoundRect(X_BOITE, Y_BOITE, LARGEUR_BOITE, HAUTEUR_BOITE, 24, 24);
+    protected void toucheEnfoncee(int code) {
+        if (code == KeyEvent.VK_ESCAPE) {
+            fenetre.retourAccueil();
+        }
+    }
+
+    @Override
+    protected void dessiner(Graphics2D g) {
+        Theme.fondMenu(g);
+        Theme.panneau(g, X, Y, L, H, 30, Theme.CREME, Theme.CREME_FONCE);
+        Images.dessinerIcone(g, "fermier", X + L / 2, Y - 6, 88);
+        Theme.texteCentre(g, "Jouer en réseau", X + L / 2, Y + 90, Theme.titre(36f), Theme.TEXTE);
+        Theme.texteCentre(g, "Choisis ton pseudo (2 à 20 caractères)", X + L / 2, Y + 128, Theme.texte(17f), Theme.TEXTE_DOUX);
+        Theme.texteCentre(g, "Tous les joueurs doivent être sur le réseau de l'école.", X + L / 2, Y + H - 28,
+                Theme.texte(14f), Theme.TEXTE_DOUX);
+        Theme.texteCentre(g, "Projet INFO2 · SUPMICROTECH-ENSMM", Theme.LARGEUR / 2.0, 700, Theme.texte(13f),
+                new Color(255, 255, 255, 170));
     }
 }

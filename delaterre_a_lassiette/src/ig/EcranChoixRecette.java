@@ -1,30 +1,19 @@
 /*
  * De la terre à l'assiette — projet INFO2 (SUPMICROTECH-ENSMM)
- * Propriétaire de ce fichier : DevIG_MONSTER (IG-1 à IG-4).
- * Signatures publiques fixées par docs/CONTRAT_CODE.md : ne pas les changer sans DevMO.
+ * Version 2 : jeu de dés.
  */
 package ig;
 
+import java.awt.BasicStroke;
 import java.awt.Color;
-import java.awt.Graphics;
 import java.awt.Graphics2D;
-import java.awt.event.ComponentAdapter;
-import java.awt.event.ComponentEvent;
-import java.awt.image.BufferedImage;
+import java.awt.geom.Ellipse2D;
+import java.awt.geom.RoundRectangle2D;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Locale;
-import javax.swing.BorderFactory;
-import javax.swing.ButtonGroup;
-import javax.swing.ImageIcon;
-import javax.swing.JButton;
-import javax.swing.JLabel;
-import javax.swing.JPanel;
-import javax.swing.JToggleButton;
-import javax.swing.Timer;
-import moteur.Images;
 import moteur.Ingredient;
+import moteur.Images;
 import moteur.Pion;
 import moteur.Recette;
 import sql.PartieSQL;
@@ -32,175 +21,80 @@ import sql.PionSQL;
 import sql.RecetteSQL;
 
 /**
- * Choix de la recette parmi les 4 fiches (PionSQL.setRecette).
- * <p>
- * Quand tous les joueurs ont choisi, l'hôte passe la partie à l'état EN_COURS
- * et tous les postes lancent le jeu.
+ * Choix de la recette (partie en réseau) : 4 fiches cliquables. Quand tout le monde a choisi,
+ * l'hôte passe la partie EN_COURS et tous les postes lancent le jeu.
  */
-public final class EcranChoixRecette extends JPanel {
+public final class EcranChoixRecette extends Ecran {
 
-    private static final int PERIODE_MS = 500;
-    private static final int LARGEUR_FICHE = 140;
-    private static final int HAUTEUR_FICHE = 190;
-    private static final int ECART = 30;
-    private static final int Y_FICHES = 130;
-    private static final int Y_JOUEURS = 470;
+    private static final long PERIODE_MS = 500;
+    private static final double FICHE_L = 230;
+    private static final double FICHE_H = 290;
+    private static final double FICHE_Y = 150;
+    private static final double ECART = 28;
 
-    private final FenetreDeJeu fenetre;
-    private final transient PartieSQL partieSQL;
-    private final transient PionSQL pionSQL;
-    private final Timer timer;
-    private final JPanel panneauFiches;
-    private final JButton boutonValider;
-    private final JLabel message;
-    private final List<JToggleButton> fiches;
-    private transient List<Recette> recettes;
-    private transient List<Pion> joueurs;
+    private final PartieSQL partieSQL = new PartieSQL();
+    private final PionSQL pionSQL = new PionSQL();
+    private List<Recette> recettes = new ArrayList<>();
+    private List<Pion> joueurs = new ArrayList<>();
+    private final List<Double> levees = new ArrayList<>();
+    private int survolee = -1;
+    private int choisie = -1;
     private boolean valide;
+    private long derniereLecture;
+    private final Bouton boutonValider;
 
     /**
-     * Crée l'écran.
-     *
-     * @param fenetre fenêtre principale (changement d'écran, identifiants de session)
+     * @param fenetre la fenêtre du jeu
      */
     public EcranChoixRecette(FenetreDeJeu fenetre) {
-        this.fenetre = fenetre;
-        this.partieSQL = new PartieSQL();
-        this.pionSQL = new PionSQL();
-        this.fiches = new ArrayList<>();
-        this.recettes = new ArrayList<>();
-        this.joueurs = new ArrayList<>();
-        setLayout(null);
-
-        JLabel titre = Theme.texte("Choisis ta recette", Theme.TITRE, Theme.VERT);
-        titre.setBounds(0, 40, Theme.LARGEUR, 50);
-        add(titre);
-        JLabel aide = Theme.texte("Tu devras récolter ses 4 ingrédients dans la Ferme.", Theme.NORMAL, Theme.TEXTE);
-        aide.setBounds(0, 90, Theme.LARGEUR, 24);
-        add(aide);
-
-        panneauFiches = new JPanel(null);
-        panneauFiches.setOpaque(false);
-        panneauFiches.setBounds(0, Y_FICHES, Theme.LARGEUR, HAUTEUR_FICHE + 20);
-        add(panneauFiches);
-
-        boutonValider = Theme.bouton("Valider ma recette", Theme.VERT);
-        boutonValider.setBounds((Theme.LARGEUR - 260) / 2, Y_FICHES + HAUTEUR_FICHE + 40, 260, 46);
-        boutonValider.addActionListener(e -> valider());
-        add(boutonValider);
-
-        message = Theme.texte(" ", Theme.GRAS, Theme.BRUN);
-        message.setBounds(0, Y_FICHES + HAUTEUR_FICHE + 95, Theme.LARGEUR, 24);
-        add(message);
-
-        timer = new Timer(PERIODE_MS, e -> rafraichir());
-        addComponentListener(new ComponentAdapter() {
-            @Override
-            public void componentShown(ComponentEvent e) {
-                preparer();
-                timer.start();
-            }
-
-            @Override
-            public void componentHidden(ComponentEvent e) {
-                timer.stop();
-            }
-        });
+        super(fenetre);
+        boutonValider = ajouter(new Bouton("Valider ma recette", "check", Theme.VERT, Theme.LARGEUR / 2.0 - 160,
+                FICHE_Y + FICHE_H + 32, 320, 56, this::valider));
     }
 
-    /**
-     * Charge les 4 recettes de la base et crée une fiche cliquable pour chacune.
-     */
-    private void preparer() {
+    @Override
+    public void entrer() {
+        super.entrer();
         valide = false;
-        message.setText(" ");
-        panneauFiches.removeAll();
-        fiches.clear();
+        choisie = -1;
         recettes = new RecetteSQL().listerRecettes();
-        ButtonGroup groupe = new ButtonGroup();
-        int largeurTotale = recettes.size() * LARGEUR_FICHE + Math.max(0, recettes.size() - 1) * ECART;
-        int x = (Theme.LARGEUR - largeurTotale) / 2;
-        for (Recette recette : recettes) {
-            JToggleButton fiche = creerFiche(recette);
-            fiche.setBounds(x, 10, LARGEUR_FICHE, HAUTEUR_FICHE);
-            groupe.add(fiche);
-            fiches.add(fiche);
-            panneauFiches.add(fiche);
-            x += LARGEUR_FICHE + ECART;
+        levees.clear();
+        for (int i = 0; i < recettes.size(); i++) {
+            levees.add(0.0);
         }
-        boutonValider.setEnabled(!recettes.isEmpty());
         if (recettes.isEmpty()) {
-            message.setText("Les recettes n'ont pas pu être lues dans la base.");
+            afficherMessage("Les recettes n'ont pas pu être lues dans la base.", Theme.ROUGE);
         }
-        panneauFiches.revalidate();
-        repaint();
+        rafraichir();
     }
 
-    /**
-     * Crée la fiche d'une recette : son image, entourée en or quand elle est choisie.
-     *
-     * @param recette la recette
-     * @return le bouton à deux états
-     */
-    private JToggleButton creerFiche(Recette recette) {
-        BufferedImage image = Images.charger(cheminImage(recette));
-        JToggleButton fiche = image != null ? new JToggleButton(new ImageIcon(image)) : new JToggleButton(recette.getNom());
-        fiche.setToolTipText(texteIngredients(recette));
-        fiche.setContentAreaFilled(false);
-        fiche.setFocusPainted(false);
-        fiche.setBorder(BorderFactory.createLineBorder(Theme.CREME, 4));
-        fiche.addItemListener(e -> fiche.setBorder(BorderFactory.createLineBorder(
-                fiche.isSelected() ? Theme.OR : Theme.CREME, 4)));
-        return fiche;
-    }
-
-    /**
-     * @param recette la recette
-     * @return chemin de la fiche, par exemple "resources/recettes/recette_tajine.png"
-     */
-    private static String cheminImage(Recette recette) {
-        String code = Ingredient.versCode(recette.getNom());
-        String fichier = code.startsWith("POULET") ? "poulet_legumes" : code.toLowerCase(Locale.ROOT);
-        return "resources/recettes/recette_" + fichier + ".png";
-    }
-
-    /** @return la liste des ingrédients, par exemple "Agneau, Carotte, Pomme de terre, Oignon" */
-    private static String texteIngredients(Recette recette) {
-        List<String> noms = new ArrayList<>();
-        for (Ingredient ingredient : recette.getIngredients()) {
-            noms.add(ingredient.getNom());
+    @Override
+    public void miseAJour() {
+        super.miseAJour();
+        for (int i = 0; i < levees.size(); i++) {
+            double vise = i == choisie ? 1 : i == survolee && !valide ? 0.6 : 0;
+            levees.set(i, levees.get(i) + (vise - levees.get(i)) * 0.3);
         }
-        return String.join(", ", noms);
+        boutonValider.setActif(!valide && choisie >= 0);
+        boutonValider.setTexte(valide ? "On attend les autres…" : "Valider ma recette");
+        if (System.currentTimeMillis() - derniereLecture >= PERIODE_MS) {
+            rafraichir();
+        }
     }
 
-    /**
-     * Enregistre la recette choisie, puis attend les autres joueurs.
-     */
     private void valider() {
-        for (int i = 0; i < fiches.size(); i++) {
-            if (fiches.get(i).isSelected()) {
-                pionSQL.setRecette(fenetre.getIdPion(), recettes.get(i).getId());
-                valide = true;
-                for (JToggleButton fiche : fiches) {
-                    fiche.setEnabled(fiche.isSelected());
-                }
-                boutonValider.setEnabled(false);
-                message.setText("Recette « " + recettes.get(i).getNom() + " » choisie. On attend les autres joueurs…");
-                rafraichir();
-                return;
-            }
+        if (choisie < 0 || valide) {
+            return;
         }
-        message.setText("Clique d'abord sur une fiche.");
+        pionSQL.setRecette(fenetre.getIdPion(), recettes.get(choisie).getId());
+        valide = true;
+        rafraichir();
     }
 
-    /**
-     * Relit la base (toutes les 0,5 s). L'hôte démarre la partie quand tout le monde a choisi ;
-     * chaque poste lance le jeu dès que la partie est EN_COURS.
-     */
     private void rafraichir() {
+        derniereLecture = System.currentTimeMillis();
         int idPartie = fenetre.getIdPartie();
         if ("EN_COURS".equals(partieSQL.getEtat(idPartie))) {
-            timer.stop();
             fenetre.demarrerPartie(idPartie, fenetre.getIdPion());
             return;
         }
@@ -209,10 +103,8 @@ public final class EcranChoixRecette extends JPanel {
         if (estHote() && valide && tousOntChoisi()) {
             partieSQL.setEtat(idPartie, "EN_COURS");
         }
-        repaint();
     }
 
-    /** @return vrai si le pion de ce PC a l'ordre 1 */
     private boolean estHote() {
         for (Pion joueur : joueurs) {
             if (joueur.getId() == fenetre.getIdPion()) {
@@ -222,7 +114,6 @@ public final class EcranChoixRecette extends JPanel {
         return false;
     }
 
-    /** @return vrai si chaque joueur de la partie a une recette */
     private boolean tousOntChoisi() {
         if (joueurs.isEmpty()) {
             return false;
@@ -235,26 +126,89 @@ public final class EcranChoixRecette extends JPanel {
         return true;
     }
 
+    // ================================================================= souris
+
+    private double xFiche(int i) {
+        double total = recettes.size() * FICHE_L + Math.max(0, recettes.size() - 1) * ECART;
+        return (Theme.LARGEUR - total) / 2 + i * (FICHE_L + ECART);
+    }
+
+    private int ficheSous(double x, double y) {
+        for (int i = 0; i < recettes.size(); i++) {
+            if (x >= xFiche(i) && x <= xFiche(i) + FICHE_L && y >= FICHE_Y - 20 && y <= FICHE_Y + FICHE_H) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
     @Override
-    protected void paintComponent(Graphics g) {
-        super.paintComponent(g);
-        Theme.peindreFond(g, this);
-        Graphics2D g2 = Theme.lisser(g);
-        int largeur = joueurs.size() * 230;
-        int x = (Theme.LARGEUR - largeur) / 2;
+    public void sourisBougee(double x, double y) {
+        super.sourisBougee(x, y);
+        survolee = ficheSous(x, y);
+    }
+
+    @Override
+    protected void clicAilleurs(double x, double y, boolean droit) {
+        int i = ficheSous(x, y);
+        if (i >= 0 && !valide) {
+            choisie = i;
+            moteur.Son.jouer(moteur.Son.Effet.CLIC);
+        }
+    }
+
+    // ================================================================= dessin
+
+    @Override
+    protected void dessiner(Graphics2D g) {
+        Theme.fondMenu(g);
+        Theme.texteContour(g, "Choisis ta recette", Theme.LARGEUR / 2.0, 76, Theme.titre(50f), Color.WHITE, Theme.BOIS_FONCE, 10f);
+        Theme.texteContour(g, "Tu ramasseras ses 4 ingrédients dans la Ferme.", Theme.LARGEUR / 2.0, 116,
+                Theme.gras(19f), Color.WHITE, new Color(60, 40, 20), 5f);
+        for (int i = 0; i < recettes.size(); i++) {
+            dessinerFiche(g, recettes.get(i), xFiche(i), FICHE_Y - levees.get(i) * 14, i == choisie);
+        }
+        dessinerJoueurs(g);
+    }
+
+    private void dessinerFiche(Graphics2D g, Recette r, double x, double y, boolean choisi) {
+        if (choisi) {
+            g.setColor(Theme.transparence(Theme.OR, 160));
+            g.fill(new RoundRectangle2D.Double(x - 7, y - 7, FICHE_L + 14, FICHE_H + 14, 34, 34));
+        }
+        Theme.panneau(g, x, y, FICHE_L, FICHE_H, 28, Theme.CREME, choisi ? Theme.OR : Theme.CREME_FONCE);
+        g.setColor(Theme.eclaircir(Theme.OR, 0.7));
+        g.fill(new Ellipse2D.Double(x + FICHE_L / 2 - 62, y + 18, 124, 124));
+        Images.dessinerIcone(g, r.getNomIcone(), x + FICHE_L / 2, y + 80, 100);
+        Theme.texteCentre(g, r.getNom(), x + FICHE_L / 2, y + 176, Theme.titre(r.getNom().length() > 12 ? 21f : 26f), Theme.TEXTE);
+        List<Ingredient> ingredients = r.getIngredients();
+        for (int k = 0; k < ingredients.size(); k++) {
+            double ix = x + 36 + k * 53;
+            Images.dessinerIcone(g, ingredients.get(k).getNomIcone(), ix, y + 214, 38);
+            String nom = ingredients.get(k).getNom().replace("Pomme de terre", "P. de terre");
+            Theme.texteCentre(g, nom, ix, y + 250, Theme.texte(11.5f), Theme.TEXTE_DOUX);
+        }
+        if (choisi) {
+            Images.dessinerIcone(g, "check", x + FICHE_L - 22, y + 22, 34);
+        }
+    }
+
+    private void dessinerJoueurs(Graphics2D g) {
+        double l = 230;
+        double total = joueurs.size() * l + Math.max(0, joueurs.size() - 1) * 16;
+        double x = (Theme.LARGEUR - total) / 2;
         for (Pion joueur : joueurs) {
-            g2.setColor(Color.WHITE);
-            g2.fillRoundRect(x, Y_JOUEURS, 220, 60, 16, 16);
-            g2.setColor(Theme.couleurPion(joueur.getCouleur()));
-            g2.fillOval(x + 12, Y_JOUEURS + 16, 28, 28);
-            g2.setColor(Theme.TEXTE);
-            g2.setFont(Theme.GRAS);
-            g2.drawString(joueur.getPseudo(), x + 52, Y_JOUEURS + 26);
-            g2.setFont(Theme.PETIT);
-            boolean choisi = joueur.getRecette() != null;
-            g2.setColor(choisi ? Theme.VERT_CLAIR : Color.GRAY);
-            g2.drawString(choisi ? "a choisi sa recette" : "réfléchit…", x + 52, Y_JOUEURS + 46);
-            x += 230;
+            Theme.panneau(g, x, 600, l, 62, 20, Theme.transparence(Theme.CREME, 240), null);
+            g.setColor(Pion.couleurDe(joueur.getCouleur()));
+            g.fill(new Ellipse2D.Double(x + 12, 611, 40, 40));
+            g.setColor(Color.WHITE);
+            g.setStroke(new BasicStroke(2f));
+            g.draw(new Ellipse2D.Double(x + 15, 614, 34, 34));
+            boolean pret = joueur.getRecette() != null;
+            Images.dessinerIcone(g, pret ? joueur.getRecette().getNomIcone() : "sablier", x + 32, 631, 26);
+            Theme.texte(g, joueur.getPseudo(), x + 62, 628, Theme.gras(16f), Theme.TEXTE);
+            Theme.texte(g, pret ? "a choisi" : "réfléchit…", x + 62, 650, Theme.texte(13f), pret ? Theme.VERT_FONCE : Theme.TEXTE_DOUX);
+            x += l + 16;
         }
     }
 }

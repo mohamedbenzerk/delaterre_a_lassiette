@@ -1,129 +1,93 @@
 /*
  * De la terre à l'assiette — projet INFO2 (SUPMICROTECH-ENSMM)
- * Propriétaire de ce fichier : DevIG_MONSTER (IG-1 à IG-4).
- * Signatures publiques fixées par docs/CONTRAT_CODE.md : ne pas les changer sans DevMO.
+ * Version 2 : jeu de dés.
  */
 package ig;
 
-import java.awt.BasicStroke;
 import java.awt.Color;
-import java.awt.Font;
-import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.geom.AffineTransform;
 import java.awt.image.BufferedImage;
-import javax.swing.JButton;
-import javax.swing.JPanel;
 import moteur.Images;
-import moteur.Jeu;
-import moteur.Pion;
-import moteur.Plateau;
-import moteur.TileMap;
-import moteur.Zone;
 
 /**
- * Écran d'accueil : titre du jeu, image miniature du plateau, et trois boutons
- * (jouer en réseau, partie locale sur un seul PC, quitter).
+ * Écran d'accueil : titre, ingrédients qui flottent, et les boutons pour jouer.
  */
-public final class EcranAccueil extends JPanel {
+public final class EcranAccueil extends Ecran {
 
-    private static final Font GRAND_TITRE = new Font(Font.SANS_SERIF, Font.BOLD, 54);
-    private static final int X_VIGNETTE = 70;
-    private static final int Y_VIGNETTE = 150;
-    private static final int LARGEUR_VIGNETTE = 510;
-    private static final int HAUTEUR_VIGNETTE = 340;
-    private static final int X_COLONNE = 660;
-    private static final Color BOUTON_GRIS = new Color(110, 100, 90);
-    private static final Color OMBRE = new Color(0, 0, 0, 90);
-    private static final BasicStroke CADRE = new BasicStroke(6f);
+    private static final String[] ICONES = {"carotte", "tomate", "ble", "poulet", "oignon", "boeuf",
+        "pomme_de_terre", "agneau", "courgette", "de"};
+    private static final double[][] PLACES = {{150, 130}, {1120, 120}, {210, 330}, {1060, 330}, {120, 540},
+        {1170, 520}, {330, 620}, {950, 620}, {380, 90}, {900, 70}};
 
-    private final transient BufferedImage vignette;
+    private final Bouton[] nombres = new Bouton[3];
+    private int nbJoueurs = 4;
+    private BufferedImage titre;
 
     /**
-     * Crée l'écran d'accueil.
-     *
-     * @param fenetre fenêtre principale (changement d'écran)
+     * @param fenetre la fenêtre du jeu
      */
     public EcranAccueil(FenetreDeJeu fenetre) {
-        setLayout(null);
-        setBackground(Theme.VERT);
-        vignette = creerVignette();
-
-        JButton reseau = Theme.bouton("Jouer en réseau", Theme.VERT_CLAIR);
-        reseau.setBounds(X_COLONNE + 40, 330, 360, 50);
-        reseau.addActionListener(e -> fenetre.afficherEcran(FenetreDeJeu.CONNEXION));
-        add(reseau);
-
-        JButton local = Theme.bouton("Partie locale (4 joueurs, 1 PC)", Theme.BRUN);
-        local.setBounds(X_COLONNE + 40, 395, 360, 50);
-        local.addActionListener(e -> fenetre.demarrerPartieLocale());
-        add(local);
-
-        JButton quitter = Theme.bouton("Quitter", BOUTON_GRIS);
-        quitter.setBounds(X_COLONNE + 40, 460, 360, 50);
-        quitter.addActionListener(e -> fenetre.quitter());
-        add(quitter);
+        super(fenetre);
+        double x = Theme.LARGEUR / 2.0 - 180;
+        ajouter(new Bouton("Jouer en réseau", "camion", Theme.VERT, x, 348, 360, 58, fenetre::allerConnexion));
+        ajouter(new Bouton("Partie locale", "de", Theme.OR, x, 418, 360, 58, () -> fenetre.demarrerPartieLocale(nbJoueurs)));
+        for (int i = 0; i < 3; i++) {
+            final int n = i + 2;
+            nombres[i] = ajouter(new Bouton(String.valueOf(n), null, Theme.BOIS, x + 375 + i * 50, 424, 44, 44, () -> choisirNombre(n)));
+        }
+        ajouter(new Bouton("Règles du jeu", "pioche", Theme.BLEU, x, 488, 360, 58, fenetre::ouvrirRegles));
+        ajouter(new Bouton("Quitter", "croix", Theme.BOIS, x + 60, 558, 240, 50, fenetre::quitter));
+        choisirNombre(4);
     }
 
     /**
-     * Dessine une fois l'image miniature : le vrai plateau, avec des pions et le Sanglier.
+     * Le titre ne change pas : il est dessiné une seule fois dans une image (plus rapide).
      *
-     * @return l'image, ou null si les ressources sont introuvables
+     * @return image transparente du titre et du sous-titre
      */
-    private static BufferedImage creerVignette() {
-        try {
-            Plateau plateau = new Plateau(new TileMap(Jeu.FICHIER_CARTE_PLATEAU, Jeu.FICHIER_TILESET));
-            BufferedImage image = new BufferedImage(960, 640, BufferedImage.TYPE_INT_ARGB);
-            Graphics2D g = Theme.lisser(image.getGraphics());
-            plateau.rendu(g);
-            Object[][] pions = {{"BLEU", Zone.FERME, 5}, {"ROUGE", Zone.ROUTE, 4}, {"VERT", Zone.FERME, 12},
-                {"JAUNE", Zone.CUISINE, 3}};
-            for (int i = 0; i < pions.length; i++) {
-                Pion pion = new Pion(i + 1, "", (String) pions[i][0], i + 1);
-                pion.setPlateau(plateau);
-                pion.setPosition((Zone) pions[i][1], (Integer) pions[i][2]);
-                pion.rendu(g);
-            }
-            BufferedImage sanglier = Images.charger("resources/sprites/sanglier.png");
-            if (sanglier != null) {
-                g.drawImage(sanglier, 250, 330, 48, 48, null);
-            }
-            g.dispose();
-            return image;
-        } catch (RuntimeException e) {
-            System.err.println("Image de l'accueil impossible : " + e.getMessage());
-            return null;
+    private static BufferedImage preparerTitre() {
+        BufferedImage image = new BufferedImage(Theme.LARGEUR, 330, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = image.createGraphics();
+        Theme.lisser(g);
+        double cx = Theme.LARGEUR / 2.0;
+        Theme.texteContour(g, "De la terre", cx, 160, Theme.titre(84f), Color.WHITE, Theme.BOIS_FONCE, 12f);
+        Theme.texteContour(g, "à l'assiette", cx, 250, Theme.titre(84f), Theme.OR, Theme.BOIS_FONCE, 12f);
+        Theme.texteContour(g, "Récolte, livre et cuisine ton plat avant les autres !", cx, 304,
+                Theme.gras(21f), Color.WHITE, new Color(60, 40, 20), 5f);
+        g.dispose();
+        return image;
+    }
+
+    private void choisirNombre(int n) {
+        nbJoueurs = n;
+        for (int i = 0; i < 3; i++) {
+            nombres[i].setChoisi(i + 2 == n);
+            nombres[i].setCouleur(i + 2 == n ? Theme.OR : Theme.BOIS);
         }
     }
 
     @Override
-    protected void paintComponent(Graphics g) {
-        super.paintComponent(g);
-        Graphics2D g2 = Theme.lisser(g);
-        BufferedImage fond = Images.charger("resources/fond/fond_plateau.png");
-        if (fond != null) {
-            g2.drawImage(fond, 0, -106, Theme.LARGEUR, 853, null);
+    protected void dessiner(Graphics2D g) {
+        Theme.fondMenu(g);
+        long t = System.currentTimeMillis();
+        for (int i = 0; i < ICONES.length; i++) {
+            double y = PLACES[i][1] + Math.sin(t / 700.0 + i) * 9;
+            AffineTransform ancien = g.getTransform();
+            g.translate(PLACES[i][0], y);
+            g.rotate(Math.sin(t / 900.0 + i * 1.7) * 0.15);
+            g.setColor(new Color(0, 0, 0, 50));
+            g.fillOval(-30, 34, 60, 14);
+            Images.dessinerIcone(g, ICONES[i], 0, 0, 72);
+            g.setTransform(ancien);
         }
-        g2.setColor(Theme.VOILE);
-        g2.fillRect(0, 0, getWidth(), getHeight());
-
-        if (vignette != null) {
-            g2.setColor(OMBRE);
-            g2.fillRoundRect(X_VIGNETTE + 8, Y_VIGNETTE + 10, LARGEUR_VIGNETTE, HAUTEUR_VIGNETTE, 24, 24);
-            g2.drawImage(vignette, X_VIGNETTE, Y_VIGNETTE, LARGEUR_VIGNETTE, HAUTEUR_VIGNETTE, null);
-            g2.setStroke(CADRE);
-            g2.setColor(Theme.CREME);
-            g2.drawRoundRect(X_VIGNETTE, Y_VIGNETTE, LARGEUR_VIGNETTE, HAUTEUR_VIGNETTE, 24, 24);
+        double cx = Theme.LARGEUR / 2.0;
+        double rebond = Math.sin(t / 500.0) * 3;
+        if (titre == null) {
+            titre = preparerTitre();
         }
-
-        g2.setColor(Color.WHITE);
-        g2.setFont(GRAND_TITRE);
-        g2.drawString("De la terre", X_COLONNE, 190);
-        g2.setColor(Theme.OR);
-        g2.drawString("à l'assiette", X_COLONNE, 250);
-        g2.setColor(Theme.CREME);
-        g2.setFont(Theme.NORMAL);
-        g2.drawString("Récolte, livre et cuisine ton plat avant les autres !", X_COLONNE, 290);
-        g2.setFont(Theme.PETIT);
-        g2.drawString("Projet INFO2 · SUPMICROTECH-ENSMM", X_VIGNETTE, Theme.HAUTEUR - 30);
+        g.drawImage(titre, 0, (int) Math.round(rebond), null);
+        Theme.texteContour(g, "joueurs", cx + 270, 486, Theme.gras(13f), Color.WHITE, new Color(60, 40, 20), 3f);
+        Theme.texteCentre(g, "Projet INFO2 · SUPMICROTECH-ENSMM", cx, 700, Theme.texte(13f), new Color(255, 255, 255, 170));
     }
 }
