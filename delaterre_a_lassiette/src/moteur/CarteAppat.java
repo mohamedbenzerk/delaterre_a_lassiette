@@ -1,33 +1,36 @@
 /*
  * De la terre à l'assiette — projet INFO2 (SUPMICROTECH-ENSMM)
- * Propriétaire de ce fichier : DevMO (MO-1 à MO-3).
- * Signatures publiques fixées par docs/CONTRAT_CODE.md : ne pas les changer sans DevMO.
+ * Version 2 : jeu de dés.
  */
 package moteur;
 
 /**
- * Appât : au prochain tour du monstre, il va chez la cible.
+ * Appât : au prochain tour des monstres, le monstre de la zone de la cible l'attaque
+ * (sans lancer le dé des monstres).
  */
 public class CarteAppat extends CarteAttaque {
 
     /**
-     * Crée la carte.
-     *
      * @param id identifiant en base
-     * @param nom nom exact de la carte
+     * @param nom nom affiché
      */
     public CarteAppat(int id, String nom) {
         super(id, nom);
     }
 
     @Override
-    protected void appliquerAttaque(Pion joueur, Pion cible, Jeu jeu) {
-        cible.setCibleAppat(true);
-        jeu.ajouterAuJournal("Appât : au prochain tour du monstre, il ira chez " + cible + ".");
+    public String getNomIcone() {
+        return "appat";
     }
 
     @Override
-    protected String getNomFichierImage() {
-        return "carte_appat.png";
+    public String getDescription() {
+        return "Au tour des monstres, celui de sa zone l'attaque.";
+    }
+
+    @Override
+    protected void effet(Pion joueur, Pion cible, Jeu jeu) {
+        cible.setCibleAppat(true);
+        jeu.annoncer(cible.getPseudo() + " sent l'appât : les monstres vont venir !", "appat");
     }
 }

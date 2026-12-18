@@ -1,26 +1,27 @@
 /*
  * De la terre à l'assiette — projet INFO2 (SUPMICROTECH-ENSMM)
- * Propriétaire de ce fichier : DevMO (MO-1 à MO-3).
- * Signatures publiques fixées par docs/CONTRAT_CODE.md : ne pas les changer sans DevMO.
+ * Version 2 : jeu de dés.
  */
 package moteur;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Random;
 import java.util.Set;
 
 /**
- * Tests du moteur en console (demandé par le cours avant toute partie graphique).
+ * Tests du moteur en console, sans fenêtre ni base de données.
  * <p>
  * Lancer avec un clic droit sur le fichier, puis « Run File » (Maj+F6).
- * Chaque test affiche [OK] ou [ÉCHEC] ; le bilan est écrit à la fin.
+ * Le temps des animations est simulé (Horloge en mode test) : une partie complète
+ * se joue en quelques millisecondes. Chaque test affiche [OK] ou [ÉCHEC].
  */
 public class TestMoteur {
 
-    private static final int PARTIES_SIMULEES = 50;
-    private static final int IMAGES_MAX = 200_000;
+    private static final int PARTIES_SIMULEES = 300;
+    private static final int IMAGES_MAX = 400_000;
 
     private static int reussis;
     private static int echecs;
@@ -31,337 +32,339 @@ public class TestMoteur {
      * @param args non utilisés
      */
     public static void main(String[] args) {
-        System.out.println("=== Tests du moteur : De la terre à l'assiette ===");
+        Horloge.modeTest(true);
+        Son.setMuet(true);
+        System.out.println("=== Tests du moteur : De la terre à l'assiette (version 2) ===");
         testerPlateau();
-        testerIngredients();
-        testerTourDeLaFerme();
-        testerGrangeRouteCuisine();
-        testerRecul();
-        testerCases();
-        testerCartes();
-        testerTourParTour();
+        testerCartesEtPioche();
+        testerDes();
+        testerDeplacementEtRecolte();
+        testerCasesSpeciales();
+        testerCartesAttaqueDefense();
+        testerMonstres();
         testerPartiesCompletes();
         System.out.println();
         System.out.println("Bilan : " + reussis + " tests réussis, " + echecs + " en échec.");
-    }
-
-    // ----------------------------------------------------------- MO-1
-
-    /** Le plateau lit bien parcours.txt. */
-    private static void testerPlateau() {
-        titre("Plateau (parcours.txt)");
-        Plateau plateau = new Plateau(null);
-        verifier("16 cases dans la Ferme", plateau.nbCases(Zone.FERME) == 16);
-        verifier("11 cases sur la Route", plateau.nbCases(Zone.ROUTE) == 11);
-        verifier("9 cases dans la Cuisine", plateau.nbCases(Zone.CUISINE) == 9);
-        verifier("F0 est le Départ", plateau.getCase(Zone.FERME, 0) instanceof CaseDepart);
-        verifier("F11 est la Grange", plateau.getCase(Zone.FERME, 11) instanceof CaseGrange
-                && plateau.getIndexGrange() == 11);
-        verifier("C8 est l'Assiette", plateau.getCase(Zone.CUISINE, 8) instanceof CaseArrivee);
-        verifier("R2 est un Bouchon", plateau.getCase(Zone.ROUTE, 2) instanceof CaseEvenement);
-        verifier("case hors plateau = null", plateau.getCase(Zone.ROUTE, 11) == null);
-        verifier("F0 dessinée en (64, 448)", plateau.getCase(Zone.FERME, 0).getX() == 64
-                && plateau.getCase(Zone.FERME, 0).getY() == 448);
-        verifier("place de repos du Sanglier", plateau.getReposMonstre("SANGLIER") != null);
-    }
-
-    /** Les ingrédients se comparent par leur code, avec ou sans accent. */
-    private static void testerIngredients() {
-        titre("Ingrédients");
-        verifier("« Bœuf » donne BOEUF", "BOEUF".equals(Ingredient.versCode("Bœuf")));
-        verifier("« Pomme de terre » donne POMME_DE_TERRE",
-                "POMME_DE_TERRE".equals(Ingredient.versCode("Pomme de terre")));
-        verifier("même code = même ingrédient",
-                new Ingredient(1, "Blé", TypeIngredient.CEREALE).equals(new Ingredient(6, "BLE", TypeIngredient.CEREALE)));
-        verifier("Carte.creer reconnaît « EPOUVANTAIL »",
-                Carte.creer(10, "EPOUVANTAIL", "DEFENSE", 0) instanceof CarteEpouvantail);
-    }
-
-    /** Un pion pioche des cartes Avance et fait le tour de la Ferme (« Fini quand » de MO-1). */
-    private static void testerTourDeLaFerme() {
-        titre("Un pion fait le tour de la Ferme avec des cartes Avance");
-        Plateau plateau = new Plateau(null);
-        Pion pion = nouveauPion(plateau, 1);
-        Pioche pioche = Pioche.creerPiocheLocale();
-        verifier("la pioche contient 36 cartes", pioche.taille() == 36);
-        int total = 0;
-        while (total < plateau.nbCases(Zone.FERME)) {
-            Carte carte = pioche.tirer();
-            if (!(carte instanceof CarteMouvement)) {
-                continue;
-            }
-            pion.avancer(carte.getValeur());
-            total += carte.getValeur();
-            System.out.println("    pioche « " + carte + " » -> case " + plateau.getCase(pion.getZone(), pion.getIndexCase()));
+        if (echecs > 0) {
+            System.exit(1);
         }
-        verifier("sans ingrédient, le pion reste dans la Ferme", pion.getZone() == Zone.FERME);
-        verifier("la boucle repasse par le Départ", pion.getIndexCase() == total % 16);
     }
 
-    /** Sortie par la Grange, Route, Cuisine, arrêt sur l'Assiette. */
-    private static void testerGrangeRouteCuisine() {
-        titre("Grange, Route et Cuisine");
-        Plateau plateau = new Plateau(null);
-        Pion sansIngredient = nouveauPion(plateau, 1);
-        sansIngredient.setPosition(Zone.FERME, 10);
-        sansIngredient.avancer(3);
-        verifier("sans ses 4 ingrédients, F10 + 3 = F13", position(sansIngredient, Zone.FERME, 13));
+    // ================================================================= plateau
 
-        Pion complet = nouveauPion(plateau, 2);
-        donnerRecetteComplete(complet, plateau);
-        complet.setPosition(Zone.FERME, 10);
-        complet.avancer(3);
-        verifier("avec ses 4 ingrédients, F10 + 3 = R1 (sortie par la Grange)", position(complet, Zone.ROUTE, 1));
-        complet.setPosition(Zone.FERME, 14);
-        complet.avancer(4);
-        verifier("avec ses 4 ingrédients, la boucle continue avant la Grange (F14 + 4 = F2)",
-                position(complet, Zone.FERME, 2));
-        complet.setPosition(Zone.ROUTE, 9);
-        complet.avancer(4);
-        verifier("R9 + 4 = C2 (entrée en Cuisine)", position(complet, Zone.CUISINE, 2));
-        complet.setPosition(Zone.CUISINE, 6);
-        complet.avancer(4);
-        verifier("C6 + 4 s'arrête sur l'Assiette (C8)", position(complet, Zone.CUISINE, 8));
+    private static void testerPlateau() {
+        titre("Plateau (parcours.txt + tile mapping)");
+        Plateau plateau = new Plateau();
+        verifier("42 cases en tout", plateau.nbCases() == 42);
+        verifier("17 cases dans la Ferme", plateau.nbCases(Zone.FERME) == 17);
+        verifier("13 cases sur la Route", plateau.nbCases(Zone.ROUTE) == 13);
+        verifier("12 cases dans la Cuisine", plateau.nbCases(Zone.CUISINE) == 12);
+        verifier("case 0 = Départ", plateau.getCase(0) instanceof CaseDepart);
+        verifier("dernière case = Assiette", plateau.getCase(plateau.getIndexArrivee()) instanceof CaseArrivee);
+        verifier("Grange = dernière case de la Ferme", plateau.getCase(Zone.FERME, 16) instanceof CaseGrange);
+        verifier("ROUTE 0 = case 17", plateau.indexGlobal(Zone.ROUTE, 0) == 17);
+        verifier("CUISINE 11 = case 41", plateau.indexGlobal(Zone.CUISINE, 11) == 41);
+        verifier("décor de 1280 x 720", plateau.getTileMap().getLargeur() == 1280
+                && plateau.getTileMap().getHauteur() == 720);
+        Set<String> ingredients = new HashSet<>();
+        for (Case c : plateau.getCases()) {
+            if (c instanceof CaseIngredient) {
+                ingredients.add(((CaseIngredient) c).getIngredient().getCode());
+                verifier("ingrédient " + c.getEtiquette() + " dans la Ferme", c.getZone() == Zone.FERME);
+            }
+        }
+        verifier("les 9 ingrédients sont sur le parcours", ingredients.size() == 9);
+        boolean espaces = true;
+        for (int i = 1; i < plateau.nbCases(); i++) {
+            Case a = plateau.getCase(i - 1);
+            Case b = plateau.getCase(i);
+            double d = Math.hypot(a.getX() - b.getX(), a.getY() - b.getY());
+            espaces &= d > 50 && d < 100;
+        }
+        verifier("cases voisines ni collées ni trop loin", espaces);
+        verifier("repaire du Rat lu", plateau.getReposMonstre("RAT").x == 1128);
     }
 
-    /** Recul dans la boucle de la Ferme et au début des autres zones. */
-    private static void testerRecul() {
-        titre("Recul");
-        Plateau plateau = new Plateau(null);
-        Pion pion = nouveauPion(plateau, 1);
-        pion.setPosition(Zone.FERME, 1);
-        pion.reculer(2);
-        verifier("F1 - 2 = F15 (boucle)", position(pion, Zone.FERME, 15));
-        pion.setPosition(Zone.ROUTE, 1);
-        pion.reculer(2);
-        verifier("R1 - 2 = R0 (on ne revient pas dans la Ferme)", position(pion, Zone.ROUTE, 0));
-        pion.setPosition(Zone.CUISINE, 0);
-        pion.reculer(2);
-        verifier("C0 - 2 = C0", position(pion, Zone.CUISINE, 0));
+    // ================================================================= cartes
+
+    private static void testerCartesEtPioche() {
+        titre("Cartes et pioche");
+        Pioche pioche = Pioche.creerPiocheLocale(new Random(1));
+        verifier("pioche locale de 24 cartes", pioche.taille() == 24);
+        verifier("« Épouvantail » et « EPOUVANTAIL » donnent la même carte",
+                Carte.creer(6, "EPOUVANTAIL", "DEFENSE", 0) instanceof CarteEpouvantail
+                && Carte.creer(6, "Épouvantail", "DEFENSE", 0) instanceof CarteEpouvantail);
+        verifier("Turbo vaut +2", Carte.creer(7, "Turbo", "MOUVEMENT", 2).getValeur() == 2);
+        verifier("une attaque demande une cible", Carte.creer(1, "Sécheresse", "ATTAQUE", 0).necessiteCible());
+        verifier("une défense ne demande pas de cible", !Carte.creer(5, "Bouclier", "DEFENSE", 0).necessiteCible());
+        boolean inconnue = false;
+        try {
+            Carte.creer(99, "Avance 2", "MOUVEMENT", 2);
+        } catch (IllegalArgumentException e) {
+            inconnue = true;
+        }
+        verifier("les anciennes cartes Avance n'existent plus", inconnue);
+        verifier("creerCarte(5) = Bouclier", pioche.creerCarte(5) instanceof CarteBouclier);
     }
 
-    // ----------------------------------------------------------- MO-2
+    // ================================================================= dés
 
-    /** Effets des cases quand le pion s'arrête dessus. */
-    private static void testerCases() {
-        titre("Effets des cases");
-        Jeu jeu = new Jeu();
+    private static void testerDes() {
+        titre("Dés");
+        Random hasard = new Random(3);
+        DeJoueur de = new DeJoueur(hasard, 60);
+        de.lancer(5, 0, 0, 100, 100, 80);
+        verifier("le dé roule après le lancer", de.estEnMouvement());
+        Horloge.avancer(De.DUREE_LANCER + 10);
+        de.miseAJour();
+        verifier("le dé s'arrête après " + De.DUREE_LANCER + " ms", !de.estEnMouvement());
+        verifier("il montre la valeur tirée", de.getValeur() == 5);
+        verifier("il est à sa place d'arrivée", Math.abs(de.getX() - 100) < 0.01 && Math.abs(de.getY() - 100) < 0.01);
+        verifier("face 1 et 2 du dé des monstres : calme",
+                FaceMonstre.deValeur(1) == FaceMonstre.CALME && FaceMonstre.deValeur(2) == FaceMonstre.CALME);
+        verifier("face 3 = Sanglier, 4 = Tempête, 5 = Rat, 6 = cible",
+                FaceMonstre.deValeur(3) == FaceMonstre.SANGLIER && FaceMonstre.deValeur(4) == FaceMonstre.TEMPETE
+                && FaceMonstre.deValeur(5) == FaceMonstre.RAT && FaceMonstre.deValeur(6) == FaceMonstre.CIBLE);
+        Jeu jeu = new Jeu(4, new Random(5));
+        int[] compte = new int[7];
+        for (int i = 0; i < 600; i++) {
+            Jeu j = new Jeu(2, new Random(i));
+            j.lancerDes();
+            DeJoueur[] d = j.getDes();
+            compte[d[0].getValeur()]++;
+            compte[d[1].getValeur()]++;
+        }
+        boolean equilibre = true;
+        for (int f = 1; f <= 6; f++) {
+            equilibre &= compte[f] > 150 && compte[f] < 250;
+        }
+        verifier("les 6 faces sortent à peu près autant (1200 lancers)", equilibre);
+        verifier("on ne peut pas choisir un dé avant de lancer", !jeu.choisirDe(0));
+    }
+
+    // ================================================================= déplacement
+
+    private static void testerDeplacementEtRecolte() {
+        titre("Déplacement et récolte en passant");
+        Jeu jeu = new Jeu(2, new Random(11));
+        Pion p = jeu.getPionCourant();
+        verifier("le joueur 1 commence", p.getOrdre() == 1);
+        verifier("2 cartes au départ", p.getMain().size() == Jeu.CARTES_DEPART);
+        verifier("c'est son tour", jeu.estMonTour());
+        verifier("lancer accepté", jeu.lancerDes());
+        verifier("phase LANCER", jeu.getPhase() == Jeu.Phase.LANCER);
+        attendreFin(jeu, () -> jeu.estEnChoix());
+        verifier("puis phase CHOIX", jeu.getPhase() == Jeu.Phase.CHOIX);
+        int arrivee = jeu.arriveeAvecDe(1);
+        int depart = p.getPosition();
+        verifier("choix accepté", jeu.choisirDe(1));
+        attendreFin(jeu, () -> !p.estEnMouvement() && jeu.getPhase() != Jeu.Phase.DEPLACEMENT);
+        boolean caseEffet = jeu.getPlateau().getCase(arrivee) instanceof CaseEvenement;
+        verifier("le pion avance du dé choisi", p.getPosition() == arrivee || caseEffet);
+        // ingrédients de la recette ramassés sur les cases traversées
+        boolean recolte = true;
+        for (int i = depart + 1; i <= Math.min(arrivee, p.getPosition()); i++) {
+            Case c = jeu.getPlateau().getCase(i);
+            if (c instanceof CaseIngredient && p.getRecette().trouver(((CaseIngredient) c).getIngredient()) != null) {
+                recolte &= p.getInventaire().contains(((CaseIngredient) c).getIngredient());
+            }
+        }
+        verifier("ingrédients de la recette ramassés en passant", recolte);
+        verifier("au joueur 2 ensuite (ou rejoue)", jeu.getPionCourant().getOrdre() == 2
+                || jeu.getPhase() == Jeu.Phase.ATTENTE && jeu.getPionCourant() == p);
+    }
+
+    // ================================================================= cases spéciales
+
+    private static void testerCasesSpeciales() {
+        titre("Cases spéciales");
+        Jeu jeu = new Jeu(2, new Random(2));
         Plateau plateau = jeu.getPlateau();
-        Pion bleu = jeu.getPions().get(0);      // Tajine : agneau, carotte, pomme de terre, oignon
-        plateau.getCase(Zone.FERME, 1).appliquerEffet(bleu, jeu);
-        verifier("F1 (carotte) : récoltée pour le Tajine", bleu.getInventaire().size() == 1);
-        plateau.getCase(Zone.FERME, 7).appliquerEffet(bleu, jeu);
-        verifier("F7 (carotte) : pas deux fois le même ingrédient", bleu.getInventaire().size() == 1);
-        plateau.getCase(Zone.FERME, 6).appliquerEffet(bleu, jeu);
-        verifier("F6 (blé) : inutile pour le Tajine", bleu.getInventaire().size() == 1);
+        Pion p = jeu.getPions().get(0);
+        int boue = premiere(plateau, CaseBoue.class, Zone.FERME);
+        p.placer(boue);
+        plateau.getCase(boue).appliquer(p, jeu);
+        attendreFin(jeu, () -> !p.estEnMouvement());
+        verifier("Boue : recule de 2", p.getPosition() == boue - CaseBoue.RECUL);
 
-        donnerRecetteComplete(bleu, plateau);
-        bleu.setPosition(Zone.FERME, 11);
-        plateau.getCase(Zone.FERME, 11).appliquerEffet(bleu, jeu);
-        verifier("arrêt sur la Grange avec 4 ingrédients : sortie sur R0", position(bleu, Zone.ROUTE, 0));
+        int raccourci = premiere(plateau, CaseRaccourci.class, Zone.ROUTE);
+        p.placer(raccourci);
+        plateau.getCase(raccourci).appliquer(p, jeu);
+        attendreFin(jeu, () -> !p.estEnMouvement());
+        verifier("Raccourci : +3 cases", p.getPosition() == raccourci + CaseRaccourci.BONUS);
 
-        bleu.setPosition(Zone.ROUTE, 2);
-        plateau.getCase(Zone.ROUTE, 2).appliquerEffet(bleu, jeu);
-        verifier("Bouchon (R2) : recule de 1", position(bleu, Zone.ROUTE, 1));
-        bleu.setPosition(Zone.ROUTE, 6);
-        plateau.getCase(Zone.ROUTE, 6).appliquerEffet(bleu, jeu);
-        verifier("Raccourci (R6) : avance de 2", position(bleu, Zone.ROUTE, 8));
+        int bouchon = premiere(plateau, CaseBouchon.class, Zone.ROUTE);
+        plateau.getCase(bouchon).appliquer(p, jeu);
+        verifier("Bouchon : 1 tour bloqué", p.getToursBloques() == 1);
+        p.setToursBloques(0);
 
-        bleu.setPosition(Zone.CUISINE, 8);
-        plateau.getCase(Zone.CUISINE, 8).appliquerEffet(bleu, jeu);
-        verifier("Assiette : rang 1 et 100 points", bleu.getRang() == 1 && bleu.getScore() == 100);
+        int pioche = premiere(plateau, CasePioche.class, Zone.FERME);
+        int avant = p.getMain().size();
+        plateau.getCase(pioche).appliquer(p, jeu);
+        verifier("Pioche : une carte de plus", p.getMain().size() == Math.min(Jeu.TAILLE_MAIN, avant + 1));
+        while (p.getMain().size() < Jeu.TAILLE_MAIN) {
+            plateau.getCase(pioche).appliquer(p, jeu);
+        }
+        plateau.getCase(pioche).appliquer(p, jeu);
+        verifier("main limitée à " + Jeu.TAILLE_MAIN + " cartes", p.getMain().size() == Jeu.TAILLE_MAIN);
+
+        Pion q = jeu.getPions().get(1);
+        q.placer(plateau.getIndexArrivee() - 1);
+        jeu.arriver(q);
+        verifier("Assiette : rang 1 et 100 points", q.getRang() == 1 && q.getScore() == 100);
     }
 
-    /** Tour par tour : ordre, pioche, Panne qui fait passer un tour, case Pioche qui fait rejouer. */
-    private static void testerTourParTour() {
-        titre("Tour par tour");
-        Jeu jeu = new Jeu();
-        List<Pion> pions = jeu.getPions();
-        verifier("4 pions, Joueur 1 commence", pions.size() == 4 && jeu.getPionCourant() == pions.get(0));
-        verifier("chaque joueur a 3 cartes", pions.get(3).getMain().size() == Jeu.TAILLE_MAIN);
+    // ================================================================= cartes en jeu
 
-        Pion j1 = pions.get(0);
-        Carte panne = new CartePanne(6, "Panne");
-        j1.getMain().set(0, panne);
-        jeu.jouerCarte(panne, null);
-        verifier("une attaque sans cible est refusée", j1.getMain().contains(panne) && jeu.getPionCourant() == j1);
-        jeu.jouerCarte(panne, pions.get(1));
-        verifier("après sa carte, J1 a toujours 3 cartes", j1.getMain().size() == Jeu.TAILLE_MAIN);
-        attendreAnimations(jeu);
-        verifier("J2 en panne : c'est à J3", jeu.getPionCourant() == pions.get(2));
-        verifier("la panne de J2 est consommée", pions.get(1).getToursBloques() == 0);
-
-        Pion j3 = jeu.getPionCourant();
-        j3.setPosition(Zone.FERME, 1);
-        Carte avance2 = new CarteMouvement(2, "Avance 2", 2);
-        j3.getMain().set(0, avance2);
-        jeu.jouerCarte(avance2, null);
-        verifier("J3 sur la case Pioche (F3) : il rejoue", jeu.getPionCourant() == j3
-                && position(j3, Zone.FERME, 3) && j3.getMain().size() == Jeu.TAILLE_MAIN);
-        verifier("pendant l'animation, personne ne peut jouer", !jeu.estMonTour());
-        jouerUneCarteAvance(jeu);   // J3 rejoue
-        jouerUneCarteAvance(jeu);   // J4
-        verifier("après J4, le monstre a joué et le tour 2 commence avec J1",
-                jeu.getNumTour() == 2 && jeu.getPionCourant() == j1);
-    }
-
-    // ----------------------------------------------------------- MO-3
-
-    /** Effets des cartes Attaque et Défense. */
-    private static void testerCartes() {
-        titre("Cartes Attaque et Défense");
-        Jeu jeu = new Jeu();
-        Plateau plateau = jeu.getPlateau();
+    private static void testerCartesAttaqueDefense() {
+        titre("Cartes attaque et défense");
+        Jeu jeu = new Jeu(3, new Random(4));
         Pion j1 = jeu.getPions().get(0);
         Pion j2 = jeu.getPions().get(1);
-
-        j2.setPosition(Zone.FERME, 5);
-        new CarteSecheresse(5, "Sécheresse").appliquer(j1, j2, jeu);
-        verifier("Sécheresse : la cible recule de 2", position(j2, Zone.FERME, 3));
-
-        new CarteBouclier(9, "Bouclier").appliquer(j2, null, jeu);
-        new CarteSecheresse(5, "Sécheresse").appliquer(j1, j2, jeu);
-        verifier("Bouclier : l'attaque suivante est annulée", position(j2, Zone.FERME, 3) && !j2.isProtegeCarte());
-
-        new CartePanne(6, "Panne").appliquer(j1, j2, jeu);
-        verifier("Panne : la cible passera 1 tour", j2.getToursBloques() == 1);
-
-        j2.ajouterIngredient(plateau.getIngredient("POULET"));
-        new CarteVol(7, "Vol").appliquer(j1, j2, jeu);
-        verifier("Vol dans la Ferme : la cible perd 1 ingrédient", j2.getInventaire().isEmpty());
-        j2.ajouterIngredient(plateau.getIngredient("POULET"));
-        j2.setPosition(Zone.ROUTE, 3);
-        new CarteVol(7, "Vol").appliquer(j1, j2, jeu);
-        verifier("Vol sur la Route : sans effet", j2.getInventaire().size() == 1);
-
-        new CarteAppat(8, "Appât").appliquer(j1, j2, jeu);
-        verifier("Appât : la cible attire le monstre", j2.isCibleAppat());
-        new CarteEpouvantail(10, "Épouvantail").appliquer(j1, null, jeu);
-        verifier("Épouvantail : 2 tours de protection", j1.getToursEpouvantail() == 2);
+        j2.placer(10);
+        // Sécheresse
+        Carte secheresse = Carte.creer(1, "Sécheresse", "ATTAQUE", 0);
+        j1.getMain().clear();
+        j1.getMain().add(secheresse);
+        verifier("une attaque sans cible est refusée", !jeu.jouerCarte(secheresse, null));
+        verifier("Sécheresse jouée contre le joueur 2", jeu.jouerCarte(secheresse, j2));
+        verifier("une seule carte par tour", !jeu.jouerCarte(Carte.creer(5, "Bouclier", "DEFENSE", 0), null));
+        attendreFin(jeu, () -> !jeu.animationEnCours());
+        verifier("le joueur 2 recule de 3", j2.getPosition() == 10 - CarteSecheresse.RECUL);
+        verifier("la carte a quitté la main", j1.getMain().isEmpty());
+        // Bouclier arrête l'attaque suivante
+        j2.setProtegeCarte(true);
+        Carte panne = Carte.creer(2, "Panne", "ATTAQUE", 0);
+        panne.appliquer(j1, j2, jeu);
+        verifier("Bouclier : la Panne ne fait rien", j2.getToursBloques() == 0 && !j2.isProtegeCarte());
+        panne.appliquer(j1, j2, jeu);
+        verifier("sans Bouclier : la Panne bloque 1 tour", j2.getToursBloques() == 1);
+        // Vol
+        j2.getMain().clear();
+        j2.getMain().add(Carte.creer(7, "Turbo", "MOUVEMENT", 2));
+        Carte.creer(3, "Vol", "ATTAQUE", 0).appliquer(j1, j2, jeu);
+        verifier("Vol : la carte change de main", j2.getMain().isEmpty() && j1.getMain().size() == 1);
+        // Turbo
+        int bonusAvant = jeu.getBonusDe();
+        Carte.creer(7, "Turbo", "MOUVEMENT", 2).appliquer(j1, null, jeu);
+        verifier("Turbo : +2 au dé", jeu.getBonusDe() == bonusAvant + 2);
+        // Épouvantail et Appât
+        Carte.creer(6, "Épouvantail", "DEFENSE", 0).appliquer(j2, null, jeu);
+        verifier("Épouvantail : 2 tours de protection", j2.getToursEpouvantail() == CarteEpouvantail.DUREE);
+        Carte.creer(4, "Appât", "ATTAQUE", 0).appliquer(j1, j2, jeu);
+        verifier("Appât posé sur la cible", j2.isCibleAppat());
     }
 
-    /** Parties complètes jouées au hasard, du Départ jusqu'au classement. */
+    // ================================================================= monstres
+
+    private static void testerMonstres() {
+        titre("Monstres");
+        Jeu jeu = new Jeu(3, new Random(8));
+        GestionMonstres g = new GestionMonstres(jeu.getPlateau());
+        List<Pion> pions = new ArrayList<>(jeu.getPions());
+        pions.get(0).placer(5);
+        pions.get(1).placer(12);
+        pions.get(2).placer(25);
+        verifier("Sanglier : le plus avancé de la Ferme", g.choisirCible(FaceMonstre.SANGLIER, pions) == pions.get(1));
+        verifier("Tempête : le joueur sur la Route", g.choisirCible(FaceMonstre.TEMPETE, pions) == pions.get(2));
+        verifier("Rat : personne dans la Cuisine", g.choisirCible(FaceMonstre.RAT, pions) == null);
+        verifier("cible : le premier de la course", g.choisirCible(FaceMonstre.CIBLE, pions) == pions.get(2));
+        verifier("calme : personne", g.choisirCible(FaceMonstre.CALME, pions) == null);
+        pions.get(1).setToursEpouvantail(1);
+        verifier("Épouvantail : le Sanglier prend un autre joueur", g.choisirCible(FaceMonstre.SANGLIER, pions) == pions.get(0));
+        pions.get(0).setCibleAppat(true);
+        verifier("Appât : cible désignée", g.cibleAppat(pions) == pions.get(0));
+        Monstre sanglier = g.getMonstre(Zone.FERME);
+        final boolean[] touche = {false};
+        sanglier.attaquer(300, 300, () -> touche[0] = true);
+        for (int i = 0; i < 200 && sanglier.estEnMouvement(); i++) {
+            Horloge.avancer(40);
+            sanglier.miseAJour();
+        }
+        verifier("le Sanglier frappe puis rentre à son repaire", touche[0] && !sanglier.estEnMouvement());
+    }
+
+    // ================================================================= parties complètes
+
     private static void testerPartiesCompletes() {
-        titre(PARTIES_SIMULEES + " parties complètes jouées au hasard");
-        Random hasard = new Random(2026);
-        int terminees = 0;
-        int classementsCorrects = 0;
-        int reglesRespectees = 0;
-        long totalTours = 0;
-        for (int partie = 0; partie < PARTIES_SIMULEES; partie++) {
-            Jeu jeu = new Jeu();
-            boolean regles = true;
-            for (int image = 0; image < IMAGES_MAX && !jeu.estTermine(); image++) {
-                if (jeu.estMonTour()) {
-                    regles &= reglesRespectees(jeu);
-                    jouerAuHasard(jeu, hasard);
-                }
+        titre("Parties complètes avec des joueurs automatiques (" + PARTIES_SIMULEES + " parties)");
+        List<Integer> tours = new ArrayList<>();
+        int bloquees = 0;
+        boolean classementsOk = true;
+        boolean recettesOk = true;
+        for (int n = 0; n < PARTIES_SIMULEES; n++) {
+            int nbJoueurs = 2 + n % 3;
+            Jeu jeu = new Jeu(nbJoueurs, new Random(1000 + n));
+            Random bot = new Random(n);
+            int images = 0;
+            while (!jeu.estTermine() && images < IMAGES_MAX) {
+                jouerUnCoup(jeu, bot);
                 jeu.miseAJour();
+                Horloge.avancer(40);
+                images++;
             }
-            if (jeu.estTermine()) {
-                terminees++;
-                totalTours += jeu.getNumTour();
-                if (classementCorrect(jeu)) {
-                    classementsCorrects++;
+            if (!jeu.estTermine()) {
+                bloquees++;
+                continue;
+            }
+            tours.add(jeu.getNumTour());
+            Set<Integer> rangs = new HashSet<>();
+            for (Pion p : jeu.getPions()) {
+                rangs.add(p.getRang());
+            }
+            classementsOk &= rangs.size() == nbJoueurs && rangs.contains(1);
+            Pion gagnant = jeu.getClassement().get(0);
+            recettesOk &= gagnant.aTousLesIngredients() && gagnant.getPosition() == jeu.getPlateau().getIndexArrivee();
+        }
+        verifier("toutes les parties se terminent", bloquees == 0);
+        verifier("classement complet (rangs 1 à n)", classementsOk);
+        verifier("le gagnant a toute sa recette et il est à l'Assiette", recettesOk);
+        Collections.sort(tours);
+        if (!tours.isEmpty()) {
+            double moyenne = tours.stream().mapToInt(Integer::intValue).average().orElse(0);
+            int mediane = tours.get(tours.size() / 2);
+            int max = tours.get(tours.size() - 1);
+            System.out.printf("       durée : %.1f tours en moyenne, médiane %d, maximum %d%n", moyenne, mediane, max);
+            verifier("parties courtes (médiane entre 6 et 14 tours)", mediane >= 6 && mediane <= 14);
+        }
+    }
+
+    /** Joueur automatique : parfois une carte, puis les dés, puis le meilleur dé. */
+    private static void jouerUnCoup(Jeu jeu, Random bot) {
+        if (jeu.estMonTour()) {
+            Pion moi = jeu.getPionCourant();
+            if (!jeu.carteDejaJouee() && !moi.getMain().isEmpty() && bot.nextInt(3) == 0) {
+                Carte carte = moi.getMain().get(bot.nextInt(moi.getMain().size()));
+                List<Pion> cibles = jeu.getCiblesPossibles();
+                Pion cible = carte.necessiteCible() && !cibles.isEmpty() ? cibles.get(bot.nextInt(cibles.size())) : null;
+                if (jeu.jouerCarte(carte, cible)) {
+                    return;
                 }
             }
-            if (regles) {
-                reglesRespectees++;
+            jeu.lancerDes();
+        } else if (jeu.estEnChoix()) {
+            int a = jeu.arriveeAvecDe(0);
+            int b = jeu.arriveeAvecDe(1);
+            jeu.choisirDe(a >= b ? 0 : 1);
+        }
+    }
+
+    // ================================================================= outils
+
+    private static int premiere(Plateau plateau, Class<?> sorte, Zone zone) {
+        for (Case c : plateau.getCases()) {
+            if (sorte.isInstance(c) && c.getZone() == zone) {
+                return c.getIndexGlobal();
             }
         }
-        verifier("toutes les parties se terminent", terminees == PARTIES_SIMULEES);
-        verifier("rangs 1 à 4 distincts et scores 100/70/40/10", classementsCorrects == PARTIES_SIMULEES);
-        verifier("3 cartes en main, inventaire sans doublon et utile à la recette",
-                reglesRespectees == PARTIES_SIMULEES);
-        if (terminees > 0) {
-            System.out.println("    durée moyenne d'une partie : " + totalTours / terminees + " tours complets");
-        }
+        throw new IllegalStateException("aucune case " + sorte.getSimpleName() + " dans " + zone);
     }
 
-    // ----------------------------------------------------------- outils de test
-
-    /**
-     * Joue une carte au hasard de la main du joueur courant (cible au hasard si besoin).
-     */
-    private static void jouerAuHasard(Jeu jeu, Random hasard) {
-        Pion joueur = jeu.getPionCourant();
-        Carte carte = joueur.getMain().get(hasard.nextInt(joueur.getMain().size()));
-        List<Pion> cibles = jeu.getCiblesPossibles();
-        Pion cible = cibles.isEmpty() ? null : cibles.get(hasard.nextInt(cibles.size()));
-        jeu.jouerCarte(carte, carte.necessiteCible() ? cible : null);
-    }
-
-    /**
-     * Fait jouer une carte Avance 1 au joueur courant, puis attend la fin des animations.
-     */
-    private static void jouerUneCarteAvance(Jeu jeu) {
-        attendreAnimations(jeu);
-        Pion joueur = jeu.getPionCourant();
-        Carte avance1 = new CarteMouvement(1, "Avance 1", 1);
-        joueur.getMain().set(0, avance1);
-        joueur.setPosition(Zone.ROUTE, 0);
-        jeu.jouerCarte(avance1, null);
-        attendreAnimations(jeu);
-    }
-
-    /**
-     * Appelle miseAJour() jusqu'à ce que plus rien ne bouge et qu'un joueur puisse jouer.
-     */
-    private static void attendreAnimations(Jeu jeu) {
-        for (int image = 0; image < IMAGES_MAX && !jeu.estMonTour() && !jeu.estTermine(); image++) {
+    private static void attendreFin(Jeu jeu, java.util.function.BooleanSupplier condition) {
+        for (int i = 0; i < 2000 && !condition.getAsBoolean(); i++) {
+            Horloge.avancer(40);
             jeu.miseAJour();
         }
-    }
-
-    /** @return vrai si le joueur courant a 3 cartes et un inventaire correct */
-    private static boolean reglesRespectees(Jeu jeu) {
-        Pion joueur = jeu.getPionCourant();
-        if (joueur.getMain().size() != Jeu.TAILLE_MAIN) {
-            return false;
-        }
-        for (Pion pion : jeu.getPions()) {
-            Set<Ingredient> uniques = new HashSet<>(pion.getInventaire());
-            if (uniques.size() != pion.getInventaire().size()
-                    || !pion.getRecette().getIngredients().containsAll(pion.getInventaire())) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    /** @return vrai si les rangs vont de 1 à 4 avec les bons scores */
-    private static boolean classementCorrect(Jeu jeu) {
-        int[] points = {100, 70, 40, 10};
-        List<Pion> classement = jeu.getClassement();
-        for (int i = 0; i < classement.size(); i++) {
-            if (classement.get(i).getRang() != i + 1 || classement.get(i).getScore() != points[i]) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    /** @return un pion posé sur le Départ du plateau */
-    private static Pion nouveauPion(Plateau plateau, int ordre) {
-        Pion pion = new Pion(ordre, "Test " + ordre, "BLEU", ordre);
-        pion.setPlateau(plateau);
-        return pion;
-    }
-
-    /** Donne au pion le Tajine avec ses 4 ingrédients déjà récoltés. */
-    private static void donnerRecetteComplete(Pion pion, Plateau plateau) {
-        List<Ingredient> tajine = new ArrayList<>();
-        for (String code : new String[]{"AGNEAU", "CAROTTE", "POMME_DE_TERRE", "OIGNON"}) {
-            tajine.add(plateau.getIngredient(code));
-        }
-        pion.setRecette(new Recette(1, "Tajine", tajine));
-        pion.getInventaire().clear();
-        pion.getInventaire().addAll(tajine);
-    }
-
-    /** @return vrai si le pion est sur la case indiquée */
-    private static boolean position(Pion pion, Zone zone, int index) {
-        return pion.getZone() == zone && pion.getIndexCase() == index;
     }
 
     private static void titre(String texte) {
@@ -369,8 +372,8 @@ public class TestMoteur {
         System.out.println("--- " + texte);
     }
 
-    private static void verifier(String description, boolean condition) {
-        if (condition) {
+    private static void verifier(String description, boolean ok) {
+        if (ok) {
             reussis++;
             System.out.println("[OK]     " + description);
         } else {

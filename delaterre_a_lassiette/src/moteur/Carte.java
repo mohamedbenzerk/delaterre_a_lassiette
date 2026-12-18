@@ -1,31 +1,34 @@
 /*
  * De la terre à l'assiette — projet INFO2 (SUPMICROTECH-ENSMM)
- * Propriétaire de ce fichier : DevMO (MO-1 à MO-3).
- * Signatures publiques fixées par docs/CONTRAT_CODE.md : ne pas les changer sans DevMO.
+ * Version 2 : jeu de dés.
  */
 package moteur;
 
-import java.awt.image.BufferedImage;
+import java.awt.Color;
 
 /**
- * Une carte à jouer (table CARTE). Chaque sous-classe définit son effet
- * dans appliquer() : Jeu.jouerCarte() l'appelle sans savoir quelle carte c'est.
+ * Une carte action. Le joueur peut en jouer une par tour, avant de lancer les dés.
+ * <p>
+ * Trois familles (colonne famille de la table CARTE) : ATTAQUE (contre un adversaire),
+ * DEFENSE (pour se protéger) et MOUVEMENT (bonus pour son propre lancer de dés).
  */
 public abstract class Carte {
 
-    /** Identifiant en base (id_carte). */
-    protected final int id;
-    /** Nom exact de la carte en base. */
-    protected final String nom;
-    /** Nombre de cases pour une carte Mouvement, 0 sinon. */
-    protected final int valeur;
+    /** Couleur des cartes Attaque. */
+    public static final Color ROUGE = new Color(226, 88, 79);
+    /** Couleur des cartes Défense. */
+    public static final Color BLEU = new Color(63, 140, 217);
+    /** Couleur des cartes Bonus. */
+    public static final Color OR = new Color(240, 168, 48);
+
+    private final int id;
+    private final String nom;
+    private final int valeur;
 
     /**
-     * Crée une carte.
-     *
      * @param id identifiant en base (id_carte)
-     * @param nom nom exact de la carte en base, par exemple "Avance 2"
-     * @param valeur nombre de cases pour une carte Mouvement, 0 sinon
+     * @param nom nom affiché
+     * @param valeur valeur numérique (bonus du Turbo, 0 sinon)
      */
     protected Carte(int id, String nom, int valeur) {
         this.id = id;
@@ -34,20 +37,17 @@ public abstract class Carte {
     }
 
     /**
-     * Crée la bonne sous-classe à partir des données de la base (utilisée par CarteSQL).
+     * Crée la bonne sous-classe d'après le nom (utilisée par CarteSQL et par la pioche locale).
+     * La comparaison ignore les accents et les majuscules.
      *
      * @param id identifiant en base
-     * @param nom nom exact de la carte en base
-     * @param famille "MOUVEMENT", "ATTAQUE" ou "DEFENSE"
-     * @param valeur nombre de cases (cartes Mouvement)
-     * @return la carte créée
+     * @param nom nom de la carte
+     * @param famille "ATTAQUE", "DEFENSE" ou "MOUVEMENT" (gardée pour la base)
+     * @param valeur valeur numérique
+     * @return la carte
      * @throws IllegalArgumentException si le nom est inconnu
      */
     public static Carte creer(int id, String nom, String famille, int valeur) {
-        if ("MOUVEMENT".equalsIgnoreCase(String.valueOf(famille).trim())) {
-            return new CarteMouvement(id, nom, valeur);
-        }
-        // Comparaison sans accent ni majuscule : "Épouvantail" et "EPOUVANTAIL" donnent la même carte.
         switch (Ingredient.versCode(String.valueOf(nom))) {
             case "SECHERESSE":
                 return new CarteSecheresse(id, nom);
@@ -61,8 +61,10 @@ public abstract class Carte {
                 return new CarteBouclier(id, nom);
             case "EPOUVANTAIL":
                 return new CarteEpouvantail(id, nom);
+            case "TURBO":
+                return new CarteTurbo(id, nom, valeur);
             default:
-                throw new IllegalArgumentException("Carte inconnue : " + nom);
+                throw new IllegalArgumentException("Carte inconnue : " + nom + " (" + famille + ")");
         }
     }
 
@@ -71,38 +73,42 @@ public abstract class Carte {
         return id;
     }
 
-    /** @return nom de la carte */
+    /** @return nom affiché */
     public String getNom() {
         return nom;
     }
 
-    /** @return nombre de cases (cartes Mouvement), 0 sinon */
+    /** @return valeur numérique */
     public int getValeur() {
         return valeur;
     }
 
-    /** @return "MOUVEMENT", "ATTAQUE" ou "DEFENSE" */
+    /** @return "ATTAQUE", "DEFENSE" ou "MOUVEMENT" (valeur de la base) */
     public abstract String getFamille();
 
-    /** @return vrai si le joueur doit choisir un adversaire pour jouer cette carte */
+    /** @return nom de la famille pour l'affichage : "Attaque", "Défense" ou "Bonus" */
+    public abstract String getNomFamille();
+
+    /** @return couleur de la famille */
+    public abstract Color getCouleur();
+
+    /** @return nom de l'icône de la carte */
+    public abstract String getNomIcone();
+
+    /** @return effet de la carte en une phrase courte */
+    public abstract String getDescription();
+
+    /** @return vrai si le joueur doit choisir un adversaire */
     public abstract boolean necessiteCible();
 
     /**
      * Applique l'effet de la carte.
      *
-     * @param joueur pion du joueur qui joue la carte
-     * @param cible pion visé (null si la carte n'en demande pas)
-     * @param jeu la partie en cours
+     * @param joueur celui qui joue la carte
+     * @param cible l'adversaire visé (null si la carte n'en demande pas)
+     * @param jeu la partie
      */
     public abstract void appliquer(Pion joueur, Pion cible, Jeu jeu);
-
-    /** @return nom du fichier image dans resources/cartes, par exemple "carte_panne.png" */
-    protected abstract String getNomFichierImage();
-
-    /** @return image de la carte (100 x 140), chargée une seule fois */
-    public BufferedImage getImage() {
-        return Images.charger("resources/cartes/" + getNomFichierImage());
-    }
 
     @Override
     public String toString() {

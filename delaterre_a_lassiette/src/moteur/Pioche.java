@@ -1,7 +1,6 @@
 /*
  * De la terre à l'assiette — projet INFO2 (SUPMICROTECH-ENSMM)
- * Propriétaire de ce fichier : DevMO (MO-1 à MO-3).
- * Signatures publiques fixées par docs/CONTRAT_CODE.md : ne pas les changer sans DevMO.
+ * Version 2 : jeu de dés.
  */
 package moteur;
 
@@ -15,36 +14,43 @@ import java.util.List;
 import java.util.Random;
 
 /**
- * La pioche : 36 cartes (une entrée par exemplaire). On tire une carte au hasard.
- * La pioche ne s'épuise pas : la carte tirée reste disponible pour les tirages suivants.
+ * La pioche : on tire une carte au hasard parmi tous les exemplaires du catalogue
+ * (table CARTE en réseau, fichier liste_cartes.txt en partie locale).
  */
 public class Pioche {
 
     /** Liste des cartes pour la partie locale (même contenu que la table CARTE). */
     public static final String FICHIER_CARTES = "resources/cartes/liste_cartes.txt";
 
-    private static final Random HASARD = new Random();
-
     private final List<Carte> catalogue;
+    private final Random hasard;
 
     /**
-     * Crée la pioche.
-     *
      * @param catalogue toutes les cartes, avec leurs exemplaires (fourni par CarteSQL)
      */
     public Pioche(List<Carte> catalogue) {
+        this(catalogue, new Random());
+    }
+
+    /**
+     * @param catalogue toutes les cartes, avec leurs exemplaires
+     * @param hasard générateur de hasard (fixé dans les tests)
+     */
+    public Pioche(List<Carte> catalogue, Random hasard) {
         this.catalogue = new ArrayList<>(catalogue);
+        this.hasard = hasard;
     }
 
     /**
      * Crée la pioche de la partie locale à partir de liste_cartes.txt
-     * (fichier;nom;famille;valeur;nb_exemplaires;effet). Les cartes sont numérotées
-     * de 1 à 10 dans l'ordre du fichier, comme dans la table CARTE.
+     * (nom;famille;valeur;nb_exemplaires;effet). Les cartes sont numérotées
+     * dans l'ordre du fichier, comme dans la table CARTE.
      *
-     * @return la pioche de 36 cartes
+     * @param hasard générateur de hasard
+     * @return la pioche
      * @throws IllegalStateException si le fichier est absent ou mal écrit
      */
-    public static Pioche creerPiocheLocale() {
+    public static Pioche creerPiocheLocale(Random hasard) {
         InputStream flux = Pioche.class.getClassLoader().getResourceAsStream(FICHIER_CARTES);
         if (flux == null) {
             throw new IllegalStateException("Fichier introuvable : src/" + FICHIER_CARTES);
@@ -60,32 +66,48 @@ public class Pioche {
                 }
                 String[] champs = ligne.split(";");
                 id++;
-                int valeur = Integer.parseInt(champs[3].trim());
-                int exemplaires = Integer.parseInt(champs[4].trim());
+                int valeur = Integer.parseInt(champs[2].trim());
+                int exemplaires = Integer.parseInt(champs[3].trim());
                 for (int i = 0; i < exemplaires; i++) {
-                    cartes.add(Carte.creer(id, champs[1].trim(), champs[2].trim(), valeur));
+                    cartes.add(Carte.creer(id, champs[0].trim(), champs[1].trim(), valeur));
                 }
             }
         } catch (IOException | RuntimeException e) {
             throw new IllegalStateException("Lecture impossible de " + FICHIER_CARTES + " : " + e.getMessage(), e);
         }
-        return new Pioche(cartes);
+        return new Pioche(cartes, hasard);
     }
 
-    /** @return nombre de cartes du catalogue (36) */
+    /** @return nombre de cartes du catalogue (24) */
     public int taille() {
         return catalogue.size();
     }
 
     /**
-     * Tire une carte au hasard.
+     * Recrée une carte d'après son identifiant (pour rejouer une ligne de la table ACTION).
      *
-     * @return la carte tirée, ou null si la pioche est vide
+     * @param id identifiant de la carte
+     * @return une carte de cette sorte, ou null si l'identifiant est inconnu
+     */
+    public Carte creerCarte(int id) {
+        for (Carte modele : catalogue) {
+            if (modele.getId() == id) {
+                return Carte.creer(modele.getId(), modele.getNom(), modele.getFamille(), modele.getValeur());
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Tire une carte au hasard (une nouvelle carte, de la même sorte qu'un exemplaire du catalogue).
+     *
+     * @return la carte tirée, ou null si le catalogue est vide
      */
     public Carte tirer() {
         if (catalogue.isEmpty()) {
             return null;
         }
-        return catalogue.get(HASARD.nextInt(catalogue.size()));
+        Carte modele = catalogue.get(hasard.nextInt(catalogue.size()));
+        return Carte.creer(modele.getId(), modele.getNom(), modele.getFamille(), modele.getValeur());
     }
 }

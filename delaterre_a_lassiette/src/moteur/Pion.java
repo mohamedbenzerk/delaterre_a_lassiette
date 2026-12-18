@@ -1,48 +1,55 @@
 /*
  * De la terre à l'assiette — projet INFO2 (SUPMICROTECH-ENSMM)
- * Propriétaire de ce fichier : DevMO (MO-1 à MO-3).
- * Signatures publiques fixées par docs/CONTRAT_CODE.md : ne pas les changer sans DevMO.
+ * Version 2 : jeu de dés.
  */
 package moteur;
 
+import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Graphics2D;
-import java.awt.image.BufferedImage;
+import java.awt.RadialGradientPaint;
+import java.awt.geom.AffineTransform;
+import java.awt.geom.Ellipse2D;
+import java.awt.geom.Point2D;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Deque;
 import java.util.List;
-import java.util.Locale;
-import java.util.Random;
 
 /**
- * Le pion d'un joueur (table PION). Sur la Route, il est dessiné comme un camion.
+ * Le pion d'un joueur : son état de jeu (position, recette, ingrédients, cartes, protections)
+ * et son animation (sauts de case en case).
  * <p>
- * La position logique (zone, indexCase) change tout de suite ; la position à l'écran
- * (x, y) suit case par case grâce à miseAJour() : c'est l'animation.
+ * La position est gardée comme dans la base (zone + index_case). Les sauts sont rangés
+ * dans une file d'étapes ; une étape peut lancer une action à l'arrivée (ramasser un
+ * ingrédient, appliquer l'effet d'une case…). Ainsi ce qui se passe dans le jeu arrive
+ * au moment où le joueur le voit à l'écran.
  */
 public class Pion implements Dessinable, Animable {
 
-    /** Vitesse de l'animation, en pixels par image (une case de 64 px en 8 images). */
-    private static final int VITESSE = 8;
-    /** Taille des images pion_xxx.png et camion_xxx.png. */
-    private static final int TAILLE_SPRITE = 24;
-    /** Décalage du pion dans son quart de case. */
-    private static final int DECALAGE = 4;
-    /** Sécurité : nombre maximum de pas pour une animation entre deux cases. */
-    private static final int PAS_MAX = 60;
-    private static final Random HASARD = new Random();
+    /** Rayon du socle du pion. */
+    public static final int RAYON = 17;
 
+    private static final long DUREE_SAUT = 230;
+    private static final long DUREE_RECUL = 170;
+    private static final long DUREE_ECRASEMENT = 160;
+    private static final long DUREE_COUP = 450;
+    private static final Color OMBRE = new Color(20, 30, 10, 90);
+
+    // ---- identité
     private final int id;
     private final String pseudo;
     private final String couleur;
     private final int ordre;
+
+    // ---- état de jeu (colonnes de la table PION)
     private Plateau plateau;
-    private Zone zone;
+    private Zone zone = Zone.FERME;
     private int indexCase;
     private Recette recette;
-    private final List<Ingredient> inventaire;
-    private final List<Carte> main;
+    private final List<Ingredient> inventaire = new ArrayList<>();
+    private final List<Carte> main = new ArrayList<>();
     private int toursBloques;
     private boolean protegeCarte;
     private int toursEpouvantail;
@@ -50,49 +57,37 @@ public class Pion implements Dessinable, Animable {
     private boolean pret;
     private int rang;
     private int score;
+
+    // ---- animation
     private double x;
     private double y;
-    private Zone zoneAffichee;
-    private final Deque<Etape> chemin;
+    private double hauteur;
+    private double decalageX;
+    private double decalageY;
+    private double echelle = 1;
+    private boolean actif;
+    private final Deque<Etape> etapes = new ArrayDeque<>();
+    private Etape etapeCourante;
+    private long debutEtape;
+    private double departX;
+    private double departY;
+    private long debutEcrasement = -10_000;
+    private long debutCoup = -10_000;
 
     /**
-     * Une étape de l'animation : le point à atteindre à l'écran et la zone de la case.
-     */
-    private static final class Etape {
-
-        private final int x;
-        private final int y;
-        private final Zone zone;
-
-        private Etape(int x, int y, Zone zone) {
-            this.x = x;
-            this.y = y;
-            this.zone = zone;
-        }
-    }
-
-    /**
-     * Crée un pion sur la case Départ.
-     *
      * @param id identifiant en base (id_pion)
      * @param pseudo pseudo du joueur
      * @param couleur "BLEU", "ROUGE", "VERT" ou "JAUNE"
-     * @param ordre ordre de jeu, de 1 à 4 (1 = hôte)
+     * @param ordre ordre de jeu (1 à 4)
      */
     public Pion(int id, String pseudo, String couleur, int ordre) {
         this.id = id;
         this.pseudo = pseudo;
         this.couleur = couleur;
         this.ordre = ordre;
-        this.zone = Zone.FERME;
-        this.indexCase = 0;
-        this.zoneAffichee = Zone.FERME;
-        this.inventaire = new ArrayList<>();
-        this.main = new ArrayList<>();
-        this.chemin = new ArrayDeque<>();
     }
 
-    // ----------------------------------------------------------- getters / setters
+    // ================================================================= identité
 
     /** @return identifiant en base */
     public int getId() {
@@ -104,76 +99,165 @@ public class Pion implements Dessinable, Animable {
         return pseudo;
     }
 
-    /** @return couleur : "BLEU", "ROUGE", "VERT" ou "JAUNE" */
+    /** @return "BLEU", "ROUGE", "VERT" ou "JAUNE" */
     public String getCouleur() {
         return couleur;
     }
 
-    /** @return ordre de jeu, de 1 à 4 */
+    /** @return la couleur du joueur pour le dessin */
+    public Color getCouleurAffichage() {
+        return couleurDe(couleur);
+    }
+
+    /**
+     * @param nom "BLEU", "ROUGE", "VERT" ou "JAUNE"
+     * @return couleur à afficher
+     */
+    public static Color couleurDe(String nom) {
+        switch (nom == null ? "" : nom) {
+            case "ROUGE":
+                return new Color(226, 76, 76);
+            case "VERT":
+                return new Color(52, 168, 90);
+            case "JAUNE":
+                return new Color(240, 176, 30);
+            default:
+                return new Color(59, 125, 216);
+        }
+    }
+
+    /** @return ordre de jeu (1 à 4) */
     public int getOrdre() {
         return ordre;
     }
 
-    /** @return zone où se trouve le pion */
+    // ================================================================= position
+
+    /** @return zone actuelle */
     public Zone getZone() {
         return zone;
     }
 
-    /** @return position du pion dans sa zone */
+    /** @return numéro de la case dans la zone */
     public int getIndexCase() {
         return indexCase;
     }
 
     /**
-     * Place directement le pion (sans animation), par exemple au chargement depuis la base.
+     * Place le pion (lecture de la base). L'affichage suit quand le plateau est connu.
      *
-     * @param zone zone de la case
-     * @param indexCase position dans la zone
+     * @param zone zone
+     * @param indexCase numéro de la case dans la zone
      */
     public void setPosition(Zone zone, int indexCase) {
         this.zone = zone;
         this.indexCase = indexCase;
-        placerSansAnimation();
+        if (plateau != null && !estEnMouvement()) {
+            Case c = plateau.getCase(zone, indexCase);
+            x = c.getX();
+            y = c.getY();
+        }
     }
 
     /**
-     * Donne le plateau au pion (obligatoire avant avancer() et reculer()) et le place sur sa case.
+     * Relie le pion au plateau et le pose sur sa case.
      *
-     * @param plateau plateau sur lequel le pion se déplace
+     * @param plateau le plateau
      */
     public void setPlateau(Plateau plateau) {
         this.plateau = plateau;
-        placerSansAnimation();
+        Case c = plateau.getCase(zone, indexCase);
+        x = c.getX();
+        y = c.getY();
     }
 
-    /** @return recette choisie (null avant le choix) */
+    /** @return indice de la case sur tout le parcours (0 = Départ) */
+    public int getPosition() {
+        return plateau == null ? 0 : plateau.indexGlobal(zone, indexCase);
+    }
+
+    /**
+     * Change la position logique (sans animation).
+     *
+     * @param indexGlobal case sur tout le parcours
+     */
+    public void placer(int indexGlobal) {
+        Case c = plateau.getCase(indexGlobal);
+        zone = c.getZone();
+        indexCase = c.getIndex();
+    }
+
+    /** @return la case où se trouve le pion */
+    public Case getCase() {
+        return plateau.getCase(getPosition());
+    }
+
+    /** @return avance sur le parcours (sert au classement des joueurs non arrivés) */
+    public int progression() {
+        return getPosition() * 10 + inventaire.size();
+    }
+
+    /** @return vrai si le pion est arrivé à l'Assiette (rang attribué) */
+    public boolean estFini() {
+        return rang > 0;
+    }
+
+    // ================================================================= recette et ingrédients
+
+    /** @return recette choisie, ou null */
     public Recette getRecette() {
         return recette;
     }
 
-    /** @param recette recette choisie par le joueur */
+    /** @param recette recette choisie */
     public void setRecette(Recette recette) {
         this.recette = recette;
     }
 
-    /** @return ingrédients déjà récoltés */
+    /** @return ingrédients ramassés (liste non modifiable) */
     public List<Ingredient> getInventaire() {
-        return inventaire;
+        return Collections.unmodifiableList(inventaire);
     }
 
-    /** @return les cartes en main (index 0 à 2 = emplacement 1 à 3 en base) */
+    /**
+     * Ajoute un ingrédient (s'il n'y est pas déjà).
+     *
+     * @param ingredient l'ingrédient
+     */
+    public void ajouterIngredient(Ingredient ingredient) {
+        if (ingredient != null && !inventaire.contains(ingredient)) {
+            inventaire.add(ingredient);
+        }
+    }
+
+    /**
+     * @param ingredient un ingrédient
+     * @return vrai si la recette en a besoin et qu'il n'est pas encore ramassé
+     */
+    public boolean aBesoinDe(Ingredient ingredient) {
+        return recette != null && recette.trouver(ingredient) != null && !inventaire.contains(ingredient);
+    }
+
+    /** @return vrai si les ingrédients de la recette sont tous ramassés */
+    public boolean aTousLesIngredients() {
+        return recette != null && inventaire.containsAll(recette.getIngredients());
+    }
+
+    // ================================================================= cartes et protections
+
+    /** @return la main (modifiable : le jeu y ajoute et retire des cartes) */
     public List<Carte> getMain() {
         return main;
     }
 
-    /** @return nombre de tours que le pion doit encore passer */
+    /** @return nombre de tours à passer */
     public int getToursBloques() {
         return toursBloques;
     }
 
     /** @param n nombre de tours à passer */
     public void setToursBloques(int n) {
-        this.toursBloques = n;
+        toursBloques = Math.max(0, n);
     }
 
     /** @return vrai si un Bouclier protège le pion de la prochaine attaque */
@@ -181,29 +265,29 @@ public class Pion implements Dessinable, Animable {
         return protegeCarte;
     }
 
-    /** @param b vrai pour activer le Bouclier */
+    /** @param b vrai pour protéger le pion */
     public void setProtegeCarte(boolean b) {
-        this.protegeCarte = b;
+        protegeCarte = b;
     }
 
-    /** @return nombre de tours de protection contre le monstre (Épouvantail) */
+    /** @return nombre de tours des monstres pendant lesquels l'Épouvantail protège le pion */
     public int getToursEpouvantail() {
         return toursEpouvantail;
     }
 
-    /** @param n nombre de tours de protection contre le monstre */
+    /** @param n nombre de tours de protection */
     public void setToursEpouvantail(int n) {
-        this.toursEpouvantail = n;
+        toursEpouvantail = Math.max(0, n);
     }
 
-    /** @return vrai si une carte Appât envoie le monstre sur ce pion */
+    /** @return vrai si un Appât attire les monstres vers ce pion */
     public boolean isCibleAppat() {
         return cibleAppat;
     }
 
-    /** @param b vrai si le pion est visé par une carte Appât */
+    /** @param b vrai si le pion est la cible d'un Appât */
     public void setCibleAppat(boolean b) {
-        this.cibleAppat = b;
+        cibleAppat = b;
     }
 
     /** @return vrai si le joueur est prêt (salle d'attente) */
@@ -213,159 +297,40 @@ public class Pion implements Dessinable, Animable {
 
     /** @param b vrai si le joueur est prêt */
     public void setPret(boolean b) {
-        this.pret = b;
+        pret = b;
     }
 
-    /** @return rang à l'arrivée (0 tant que le plat n'est pas fini) */
+    /** @return rang final (0 = pas encore classé) */
     public int getRang() {
         return rang;
     }
 
-    /** @param rang rang à l'arrivée (1 à 4) */
+    /** @param rang rang final */
     public void setRang(int rang) {
         this.rang = rang;
     }
 
-    /** @return score du joueur */
+    /** @return points gagnés */
     public int getScore() {
         return score;
     }
 
-    /** @param score score du joueur */
+    /** @param score points gagnés */
     public void setScore(int score) {
         this.score = score;
     }
 
-    /** @return abscisse du pion à l'écran, en pixels (animée) */
-    public int getX() {
-        return (int) Math.round(x);
-    }
-
-    /** @return ordonnée du pion à l'écran, en pixels (animée) */
-    public int getY() {
-        return (int) Math.round(y);
-    }
-
-    // ----------------------------------------------------------- règles du pion
-
     /**
-     * Ajoute un ingrédient à l'inventaire.
+     * Copie l'état lu dans la base (sauf la position, gérée par le jeu pour l'animer).
+     * Les cartes déjà connues gardent le même objet (même identifiant, même place).
      *
-     * @param ingredient ingrédient récolté
-     */
-    public void ajouterIngredient(Ingredient ingredient) {
-        inventaire.add(ingredient);
-    }
-
-    /**
-     * Retire un ingrédient de l'inventaire, choisi au hasard (Sanglier, carte Vol).
-     *
-     * @return l'ingrédient perdu, ou null si l'inventaire est vide
-     */
-    public Ingredient perdreIngredient() {
-        if (inventaire.isEmpty()) {
-            return null;
-        }
-        return inventaire.remove(HASARD.nextInt(inventaire.size()));
-    }
-
-    /** @return vrai si le pion a les 4 ingrédients de sa recette */
-    public boolean aTousLesIngredients() {
-        return recette != null && inventaire.containsAll(recette.getIngredients());
-    }
-
-    /**
-     * Fait avancer le pion case par case : boucle de la Ferme, sortie par la Grange
-     * (seulement avec les 4 ingrédients), Route, puis Cuisine jusqu'à l'Assiette.
-     * Le pion s'arrête sur l'Assiette même s'il lui reste des cases à faire.
-     *
-     * @param nbCases nombre de cases
-     * @throws IllegalStateException si setPlateau() n'a pas été appelé
-     */
-    public void avancer(int nbCases) {
-        verifierPlateau();
-        if (estFini()) {
-            return;
-        }
-        boolean sortieAutorisee = aTousLesIngredients();
-        for (int pas = 0; pas < nbCases && !estSurAssiette(); pas++) {
-            avancerDUneCase(sortieAutorisee);
-        }
-    }
-
-    /**
-     * Fait reculer le pion dans sa zone : dans la Ferme, il tourne dans la boucle ;
-     * sur la Route et dans la Cuisine, il s'arrête sur la première case de la zone.
-     *
-     * @param nbCases nombre de cases
-     * @throws IllegalStateException si setPlateau() n'a pas été appelé
-     */
-    public void reculer(int nbCases) {
-        verifierPlateau();
-        if (estFini()) {
-            return;
-        }
-        int taille = plateau.nbCases(zone);
-        for (int pas = 0; pas < nbCases; pas++) {
-            if (zone == Zone.FERME) {
-                allerSur(Zone.FERME, (indexCase - 1 + taille) % taille);
-            } else if (indexCase > 0) {
-                allerSur(zone, indexCase - 1);
-            }
-        }
-    }
-
-    /**
-     * Déplace le pion jusqu'à une case avec l'animation (sert quand un autre poste
-     * a changé la position dans la base). Le chemin le plus court est choisi.
-     *
-     * @param zoneCible zone d'arrivée
-     * @param indexCible position d'arrivée dans la zone
-     */
-    public void allerA(Zone zoneCible, int indexCible) {
-        if (zoneCible == zone && indexCible == indexCase) {
-            return;
-        }
-        if (plateau == null || plateau.getCase(zoneCible, indexCible) == null
-                || zoneCible.ordinal() < zone.ordinal()) {
-            setPosition(zoneCible, indexCible);
-            return;
-        }
-        if (zoneCible == zone && zone == Zone.FERME) {
-            int taille = plateau.nbCases(Zone.FERME);
-            int enAvant = (indexCible - indexCase + taille) % taille;
-            int sens = enAvant <= taille - enAvant ? 1 : -1;
-            while (indexCase != indexCible) {
-                allerSur(Zone.FERME, (indexCase + sens + taille) % taille);
-            }
-        } else if (zoneCible == zone) {
-            int sens = indexCible > indexCase ? 1 : -1;
-            while (indexCase != indexCible) {
-                allerSur(zone, indexCase + sens);
-            }
-        } else {
-            for (int pas = 0; pas < PAS_MAX && (zone != zoneCible || indexCase != indexCible); pas++) {
-                avancerDUneCase(true);
-            }
-            if (zone != zoneCible || indexCase != indexCible) {
-                setPosition(zoneCible, indexCible);
-            }
-        }
-    }
-
-    /**
-     * Recopie l'état d'un pion relu dans la base (synchronisation entre les postes).
-     * Si la position a changé, le pion s'y rend avec l'animation.
-     *
-     * @param source le même pion, relu dans la base
+     * @param source pion relu dans la base
      */
     public void copierEtat(Pion source) {
-        recette = source.recette;
+        recette = source.recette != null ? source.recette : recette;
         inventaire.clear();
         inventaire.addAll(source.inventaire);
         if (!memesCartes(main, source.main)) {
-            // Les objets Carte ne sont remplacés que si la main a vraiment changé :
-            // une carte déjà sélectionnée dans le panneau du joueur reste valable.
             main.clear();
             main.addAll(source.main);
         }
@@ -376,40 +341,8 @@ public class Pion implements Dessinable, Animable {
         pret = source.pret;
         rang = source.rang;
         score = source.score;
-        allerA(source.zone, source.indexCase);
     }
 
-    /**
-     * Mesure l'avance du pion (sert à trouver le joueur en tête et à classer le dernier).
-     * Ferme : 20 points par ingrédient + la case ; Route : 100 + la case ;
-     * Cuisine : 200 + la case ; plat fini : 1000 - rang.
-     *
-     * @return valeur d'autant plus grande que le pion est en avance
-     */
-    public int progression() {
-        if (estFini()) {
-            return 1000 - rang;
-        }
-        switch (zone) {
-            case FERME:
-                return 20 * inventaire.size() + indexCase;
-            case ROUTE:
-                return 100 + indexCase;
-            default:
-                return 200 + indexCase;
-        }
-    }
-
-    /** @return vrai si le pion a atteint l'Assiette et reçu son rang */
-    public boolean estFini() {
-        return rang > 0;
-    }
-
-    /**
-     * Compare deux mains carte par carte (même identifiant, même ordre).
-     *
-     * @return vrai si les deux mains contiennent les mêmes cartes
-     */
     private static boolean memesCartes(List<Carte> a, List<Carte> b) {
         if (a.size() != b.size()) {
             return false;
@@ -422,162 +355,233 @@ public class Pion implements Dessinable, Animable {
         return true;
     }
 
-    /** @return vrai si le pion est sur la dernière case de la Cuisine (l'Assiette) */
-    private boolean estSurAssiette() {
-        return zone == Zone.CUISINE && indexCase == plateau.nbCases(Zone.CUISINE) - 1;
-    }
+    // ================================================================= animation
 
     /**
-     * Avance d'une seule case.
+     * Ajoute un saut vers une case ; l'action est lancée à l'arrivée.
      *
-     * @param sortieAutorisee vrai si le pion peut sortir de la Ferme par la Grange
+     * @param indexGlobal case visée
+     * @param recul vrai pour un saut en arrière (plus court, plus bas)
+     * @param aLArrivee action à l'arrivée (peut être null)
      */
-    private void avancerDUneCase(boolean sortieAutorisee) {
-        int derniere = plateau.nbCases(zone) - 1;
-        switch (zone) {
-            case FERME:
-                if (indexCase == plateau.getIndexGrange() && sortieAutorisee) {
-                    allerSur(Zone.ROUTE, 0);
-                } else {
-                    allerSur(Zone.FERME, (indexCase + 1) % (derniere + 1));
-                }
-                break;
-            case ROUTE:
-                if (indexCase == derniere) {
-                    allerSur(Zone.CUISINE, 0);
-                } else {
-                    allerSur(Zone.ROUTE, indexCase + 1);
-                }
-                break;
-            default:
-                if (indexCase < derniere) {
-                    allerSur(Zone.CUISINE, indexCase + 1);
-                }
-        }
+    public void sauter(int indexGlobal, boolean recul, Runnable aLArrivee) {
+        etapes.addLast(Etape.saut(indexGlobal, recul ? DUREE_RECUL : DUREE_SAUT, recul ? 10 : 22, aLArrivee));
     }
 
     /**
-     * Change la position logique et ajoute la case au chemin de l'animation.
+     * Ajoute une pause dans les animations du pion.
      *
-     * @param nouvelleZone zone de la case
-     * @param nouvelIndex position dans la zone
+     * @param millisecondes durée
      */
-    private void allerSur(Zone nouvelleZone, int nouvelIndex) {
-        zone = nouvelleZone;
-        indexCase = nouvelIndex;
-        Etape etape = etapeEcran(nouvelleZone, nouvelIndex);
-        if (etape != null) {
-            chemin.add(etape);
-        }
+    public void attendre(long millisecondes) {
+        etapes.addLast(Etape.pause(millisecondes));
     }
 
     /**
-     * Calcule la position à l'écran du pion sur une case : chaque joueur a son quart de case.
+     * Ajoute une action à lancer quand les étapes précédentes sont finies.
      *
-     * @return l'étape, ou null si le plateau n'est pas connu
+     * @param action l'action
      */
-    private Etape etapeEcran(Zone zoneCase, int index) {
-        if (plateau == null) {
-            return null;
-        }
-        Case laCase = plateau.getCase(zoneCase, index);
-        if (laCase == null) {
-            return null;
-        }
-        int quart = Math.floorMod(ordre - 1, 4);
-        int ex = laCase.getX() + (quart % 2) * TileMap.TAILLE_TUILE + DECALAGE;
-        int ey = laCase.getY() + (quart / 2) * TileMap.TAILLE_TUILE + DECALAGE;
-        return new Etape(ex, ey, zoneCase);
+    public void executer(Runnable action) {
+        etapes.addLast(Etape.action(action));
     }
 
-    /**
-     * Place le pion à l'écran sur sa case, sans animation.
-     */
-    private void placerSansAnimation() {
-        chemin.clear();
-        zoneAffichee = zone;
-        Etape etape = etapeEcran(zone, indexCase);
-        if (etape != null) {
-            x = etape.x;
-            y = etape.y;
-        }
+    /** Petit choc visuel (le pion tremble et rougit), par exemple quand il est attaqué. */
+    public void encaisserCoup() {
+        debutCoup = Horloge.maintenant();
     }
 
-    /**
-     * @throws IllegalStateException si le pion ne connaît pas le plateau
-     */
-    private void verifierPlateau() {
-        if (plateau == null) {
-            throw new IllegalStateException("Pion " + this + " : appeler setPlateau() avant de le déplacer");
-        }
-    }
-
-    /** @return couleur de secours si l'image du pion est introuvable */
-    private Color couleurDeSecours() {
-        switch (String.valueOf(couleur)) {
-            case "ROUGE":
-                return Color.RED;
-            case "VERT":
-                return new Color(0, 150, 0);
-            case "JAUNE":
-                return Color.YELLOW;
-            default:
-                return Color.BLUE;
-        }
-    }
-
-    // ----------------------------------------------------------- animation et dessin
-
-    /**
-     * Rapproche le pion de la prochaine case du chemin (appelée toutes les 40 ms).
-     * Si le chemin est long (relecture de la base), le pion va deux fois plus vite.
-     */
-    @Override
-    public void miseAJour() {
-        Etape etape = chemin.peek();
-        if (etape == null) {
-            return;
-        }
-        double vitesse = chemin.size() > 4 ? 2 * VITESSE : VITESSE;
-        double dx = etape.x - x;
-        double dy = etape.y - y;
-        double distance = Math.hypot(dx, dy);
-        if (distance <= vitesse) {
-            x = etape.x;
-            y = etape.y;
-            zoneAffichee = etape.zone;
-            chemin.poll();
-        } else {
-            x += dx / distance * vitesse;
-            y += dy / distance * vitesse;
-        }
-    }
-
+    /** @return vrai si le pion a encore des étapes d'animation */
     @Override
     public boolean estEnMouvement() {
-        return !chemin.isEmpty();
+        return etapeCourante != null || !etapes.isEmpty();
     }
 
     /**
-     * Dessine pion_couleur.png, ou camion_couleur.png quand le pion est sur la Route.
-     *
-     * @param contexte contexte graphique
+     * @param actif vrai si c'est le tour de ce joueur (le pion est mis en valeur)
      */
+    public void setActif(boolean actif) {
+        this.actif = actif;
+    }
+
+    /**
+     * Décalage quand plusieurs pions sont sur la même case (le pion y glisse doucement).
+     *
+     * @param dx décalage x
+     * @param dy décalage y
+     * @param echelleVisee taille (1 seul, plus petit à plusieurs)
+     */
+    public void setDecalage(double dx, double dy, double echelleVisee) {
+        decalageX += (dx - decalageX) * 0.3;
+        decalageY += (dy - decalageY) * 0.3;
+        echelle += (echelleVisee - echelle) * 0.3;
+    }
+
+    /** @return x affiché (centre) */
+    public double getXAffiche() {
+        return x + decalageX;
+    }
+
+    /** @return y affiché (centre du socle) */
+    public double getYAffiche() {
+        return y + decalageY - hauteur;
+    }
+
     @Override
-    public void rendu(Graphics2D contexte) {
-        String modele = zoneAffichee == Zone.ROUTE ? "camion_" : "pion_";
-        String fichier = "resources/sprites/" + modele + String.valueOf(couleur).toLowerCase(Locale.ROOT) + ".png";
-        BufferedImage image = Images.charger(fichier);
-        if (image != null) {
-            contexte.drawImage(image, getX(), getY(), TAILLE_SPRITE, TAILLE_SPRITE, null);
-        } else {
-            contexte.setColor(couleurDeSecours());
-            contexte.fillOval(getX(), getY(), TAILLE_SPRITE, TAILLE_SPRITE);
+    public void miseAJour() {
+        // Plusieurs étapes peuvent finir pendant la même image (actions, pauses nulles).
+        for (int garde = 0; garde < 20; garde++) {
+            if (etapeCourante == null) {
+                if (etapes.isEmpty()) {
+                    return;
+                }
+                etapeCourante = etapes.pollFirst();
+                debutEtape = Horloge.maintenant();
+                departX = x;
+                departY = y;
+            }
+            Etape e = etapeCourante;
+            double t = Horloge.avancement(debutEtape, e.duree);
+            if (e.type == Etape.Type.SAUT) {
+                Case c = plateau.getCase(e.cible);
+                double u = Easing.entreeSortieSinus(t);
+                x = Easing.lerp(departX, c.getX(), u);
+                y = Easing.lerp(departY, c.getY(), u);
+                hauteur = Math.sin(Math.PI * t) * e.hauteurArc;
+            }
+            if (t < 1) {
+                return;
+            }
+            etapeCourante = null;
+            if (e.type == Etape.Type.SAUT) {
+                hauteur = 0;
+                debutEcrasement = Horloge.maintenant();
+                Son.jouer(Son.Effet.PAS);
+            }
+            if (e.action != null) {
+                e.action.run();
+            }
         }
+    }
+
+    @Override
+    public void rendu(Graphics2D g) {
+        long maintenant = Horloge.maintenant();
+        double cx = x + decalageX;
+        double cy = y + decalageY;
+        // secousse quand le pion est touché
+        double coup = 1 - Horloge.avancement(debutCoup, DUREE_COUP);
+        if (coup > 0) {
+            cx += Math.sin(maintenant / 22.0) * 5 * coup;
+        }
+        // petit rebond d'attente quand c'est son tour
+        double flottement = actif && !estEnMouvement() ? Math.abs(Math.sin(maintenant / 260.0)) * 5 : 0;
+        double h = hauteur + flottement;
+        double s = echelle;
+        // ombre au sol (plus petite quand le pion est en l'air)
+        double ombre = Math.max(0.55, 1 - h / 50);
+        g.setColor(OMBRE);
+        g.fill(new Ellipse2D.Double(cx - RAYON * s * ombre, cy + 9 * s - 5 * ombre, 2 * RAYON * s * ombre, 10 * s * ombre));
+        if (actif) {
+            double p = 0.5 + 0.5 * Math.sin(maintenant / 180.0);
+            g.setStroke(new BasicStroke(3f));
+            g.setColor(new Color(255, 236, 120, (int) (120 + 120 * p)));
+            double r = (RAYON + 7 + 3 * p) * s;
+            g.draw(new Ellipse2D.Double(cx - r, cy + 4 - r * 0.45, 2 * r, r * 0.9));
+        }
+        // écrasement à l'atterrissage
+        double e = Horloge.avancement(debutEcrasement, DUREE_ECRASEMENT);
+        double ecrase = e < 1 ? Math.sin(Math.PI * e) * 0.16 : 0;
+        AffineTransform ancien = g.getTransform();
+        g.translate(cx, cy - h);
+        g.scale(s * (1 + ecrase), s * (1 - ecrase));
+        dessinerJeton(g, coup);
+        g.setTransform(ancien);
+    }
+
+    /**
+     * Dessine le jeton centré en (0, 0) : socle de la couleur du joueur et personnage de la zone.
+     */
+    private void dessinerJeton(Graphics2D g, double coup) {
+        Color c = getCouleurAffichage();
+        if (coup > 0) {
+            c = melanger(c, new Color(255, 60, 60), coup * 0.6);
+        }
+        g.setColor(Case.assombrir(c, 0.35));
+        g.fill(new Ellipse2D.Double(-RAYON, -RAYON + 4, 2 * RAYON, 2 * RAYON));
+        g.setPaint(new RadialGradientPaint(new Point2D.Double(-5, -8), RAYON * 1.4f,
+                new float[]{0f, 1f}, new Color[]{Case.eclaircir(c, 0.35), c}));
+        g.fill(new Ellipse2D.Double(-RAYON, -RAYON, 2 * RAYON, 2 * RAYON));
+        g.setStroke(new BasicStroke(2.2f));
+        g.setColor(new Color(255, 255, 255, 230));
+        g.draw(new Ellipse2D.Double(-RAYON + 2.5, -RAYON + 2.5, 2 * RAYON - 5, 2 * RAYON - 5));
+        Images.dessinerIcone(g, zone.getIconePion(), 0, -9, 30);
+        if (protegeCarte) {
+            g.setColor(new Color(90, 170, 255, 70));
+            g.fill(new Ellipse2D.Double(-RAYON - 6, -RAYON - 14, 2 * RAYON + 12, 2 * RAYON + 18));
+            g.setColor(new Color(90, 170, 255, 200));
+            g.setStroke(new BasicStroke(2f));
+            g.draw(new Ellipse2D.Double(-RAYON - 6, -RAYON - 14, 2 * RAYON + 12, 2 * RAYON + 18));
+        }
+        int petite = 16;
+        double bx = RAYON - 2;
+        if (toursBloques > 0) {
+            Images.dessinerIcone(g, "bouchon", bx, -RAYON, petite);
+            bx -= 14;
+        }
+        if (toursEpouvantail > 0) {
+            Images.dessinerIcone(g, "epouvantail", bx, -RAYON, petite);
+            bx -= 14;
+        }
+        if (cibleAppat) {
+            Images.dessinerIcone(g, "appat", bx, -RAYON, petite);
+        }
+        if (rang == 1) {
+            Images.dessinerIcone(g, "couronne", 0, -34, 22);
+        }
+    }
+
+    private static Color melanger(Color a, Color b, double t) {
+        return new Color((int) Easing.lerp(a.getRed(), b.getRed(), t), (int) Easing.lerp(a.getGreen(), b.getGreen(), t),
+                (int) Easing.lerp(a.getBlue(), b.getBlue(), t));
     }
 
     @Override
     public String toString() {
-        return pseudo + " (" + couleur + ")";
+        return pseudo;
+    }
+
+    /**
+     * Une étape d'animation du pion : saut, pause ou action.
+     */
+    private static final class Etape {
+
+        private enum Type { SAUT, PAUSE, ACTION }
+
+        private final Type type;
+        private final int cible;
+        private final long duree;
+        private final double hauteurArc;
+        private final Runnable action;
+
+        private Etape(Type type, int cible, long duree, double hauteurArc, Runnable action) {
+            this.type = type;
+            this.cible = cible;
+            this.duree = duree;
+            this.hauteurArc = hauteurArc;
+            this.action = action;
+        }
+
+        private static Etape saut(int cible, long duree, double hauteurArc, Runnable action) {
+            return new Etape(Type.SAUT, cible, duree, hauteurArc, action);
+        }
+
+        private static Etape pause(long duree) {
+            return new Etape(Type.PAUSE, 0, duree, 0, null);
+        }
+
+        private static Etape action(Runnable action) {
+            return new Etape(Type.ACTION, 0, 0, 0, action);
+        }
     }
 }
