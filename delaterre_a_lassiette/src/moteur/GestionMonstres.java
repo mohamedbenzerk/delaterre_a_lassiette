@@ -1,142 +1,131 @@
 /*
  * De la terre à l'assiette — projet INFO2 (SUPMICROTECH-ENSMM)
- * Propriétaire de ce fichier : DevIG_MONSTER (IG-1 à IG-4).
- * Signatures publiques fixées par docs/CONTRAT_CODE.md : ne pas les changer sans DevMO.
+ * Version 2 : jeu de dés.
  */
 package moteur;
 
 import java.awt.Graphics2D;
-import java.awt.Point;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
-import java.util.Random;
 
 /**
- * Le tour du monstre, après chaque tour complet. Version 1 : seulement le Sanglier.
+ * Les trois monstres (Sanglier, Tempête, Rat) et le choix de leur cible.
  * <p>
- * Règles : s'il n'y a personne dans la Ferme, le Sanglier dort. Un pion visé par une carte
- * Appât est toujours choisi en priorité (texte de la carte). Sinon, le Sanglier attaque
- * 1 fois sur 2 un pion de la Ferme tiré au hasard, le joueur en tête comptant 2 fois.
- * Jeu décompte l'Épouvantail et efface
- * l'Appât après chaque tour du monstre : ce n'est pas fait ici.
+ * Règle : le monstre attaque le joueur le plus avancé de sa zone. Un joueur arrivé
+ * ou protégé par un Épouvantail est ignoré.
  */
 public class GestionMonstres implements Dessinable, Animable {
 
-    /** Le monstre attaque 1 fois sur CHANCE (sauf Appât, toujours suivi). */
-    public static final int CHANCE = 2;
-
-    private final List<Monstre> monstres;
-    private final Random hasard;
-    private final Sanglier sanglier;
+    private final List<Monstre> monstres = new ArrayList<>();
 
     /**
-     * Crée les monstres de la partie (Version 1 : le Sanglier).
-     *
-     * @param plateau plateau (place de repos du monstre, lue dans parcours.txt)
+     * @param plateau plateau (positions de repos des monstres)
      */
     public GestionMonstres(Plateau plateau) {
-        this(plateau, new Random());
+        monstres.add(new Sanglier(plateau.getReposMonstre("SANGLIER")));
+        monstres.add(new Tempete(plateau.getReposMonstre("TEMPETE")));
+        monstres.add(new Rat(plateau.getReposMonstre("RAT")));
     }
 
-    GestionMonstres(Plateau plateau, Random hasard) {
-        this.monstres = new ArrayList<>();
-        this.hasard = hasard;
-        Point repos = plateau.getReposMonstre("SANGLIER");
-        if (repos == null) {
-            System.err.println("parcours.txt : pas de ligne MONSTRE;SANGLIER, le Sanglier est placé en haut à gauche.");
-            repos = new Point(0, 0);
-        }
-        this.sanglier = new Sanglier(repos.x, repos.y);
-        monstres.add(sanglier);
+    /** @return les trois monstres (liste non modifiable) */
+    public List<Monstre> getMonstres() {
+        return Collections.unmodifiableList(monstres);
     }
 
     /**
-     * Tour du monstre, calculé sur le poste de l'hôte : choix de la cible, déplacement,
-     * puis effet quand le monstre arrive sur le pion.
-     *
-     * @param pions les pions de la partie
-     * @param jeu la partie en cours
-     * @return le pion visé, ou null si le monstre n'agit pas
+     * @param zone une zone
+     * @return le monstre qui garde cette zone
      */
-    public Pion tourDuMonstre(List<Pion> pions, Jeu jeu) {
-        if (!jeu.estHote() || estEnMouvement()) {
-            return null;
-        }
-        List<Pion> dansLaFerme = new ArrayList<>();
-        for (Pion pion : pions) {
-            if (pion.getZone() == Zone.FERME && !pion.estFini()) {
-                dansLaFerme.add(pion);
+    public Monstre getMonstre(Zone zone) {
+        for (Monstre m : monstres) {
+            if (m.getZone() == zone) {
+                return m;
             }
         }
-        if (dansLaFerme.isEmpty()) {
-            return null;
-        }
-        // La carte Appât dit « Le monstre ira chez la cible » : elle passe avant le tirage.
-        Pion cible = null;
-        for (Pion pion : dansLaFerme) {
-            if (pion.isCibleAppat()) {
-                cible = pion;
-                break;
+        return monstres.get(0);
+    }
+
+    /**
+     * @param type "SANGLIER", "TEMPETE" ou "RAT"
+     * @return le monstre, ou null
+     */
+    public Monstre getMonstre(String type) {
+        for (Monstre m : monstres) {
+            if (m.getType().equals(type)) {
+                return m;
             }
         }
-        if (cible == null) {
-            if (!jeu.estDemonstrationSanglier() && hasard.nextInt(CHANCE) != 0) {
+        return null;
+    }
+
+    /**
+     * @param pion un pion
+     * @return vrai si un monstre peut l'attaquer (pas arrivé, pas d'Épouvantail)
+     */
+    public static boolean attaquable(Pion pion) {
+        return !pion.estFini() && pion.getToursEpouvantail() == 0;
+    }
+
+    /**
+     * Cherche la cible d'un Appât : le plus avancé des pions appâtés et attaquables.
+     *
+     * @param pions les pions
+     * @return le pion appâté, ou null
+     */
+    public Pion cibleAppat(List<Pion> pions) {
+        Pion meilleur = null;
+        for (Pion p : pions) {
+            if (p.isCibleAppat() && attaquable(p) && (meilleur == null || p.getPosition() > meilleur.getPosition())) {
+                meilleur = p;
+            }
+        }
+        return meilleur;
+    }
+
+    /**
+     * Cible désignée par une face du dé des monstres.
+     *
+     * @param face face tirée
+     * @param pions les pions
+     * @return la cible, ou null si personne n'est attaqué
+     */
+    public Pion choisirCible(FaceMonstre face, List<Pion> pions) {
+        switch (face) {
+            case SANGLIER:
+                return plusAvance(pions, Zone.FERME);
+            case TEMPETE:
+                return plusAvance(pions, Zone.ROUTE);
+            case RAT:
+                return plusAvance(pions, Zone.CUISINE);
+            case CIBLE:
+                return plusAvance(pions, null);
+            default:
                 return null;
-            }
-            cible = tirerCible(dansLaFerme);
         }
-        if (jeu.estDemonstrationSanglier()) {
-            sanglier.seDeplacerVers(cible);
-        } else {
-            sanglier.attaquer(cible, jeu);
-        }
-        return cible;
     }
 
     /**
-     * Tire une cible au hasard ; le pion le plus avancé a 2 chances.
-     *
-     * @param candidats pions de la Ferme (au moins un)
-     * @return la cible
+     * @param pions les pions
+     * @param zone zone cherchée (null = tout le parcours)
+     * @return le pion attaquable le plus avancé (à égalité : le premier dans l'ordre de jeu)
      */
-    private Pion tirerCible(List<Pion> candidats) {
-        Pion enTete = candidats.get(0);
-        for (Pion pion : candidats) {
-            if (pion.progression() > enTete.progression()) {
-                enTete = pion;
+    private static Pion plusAvance(List<Pion> pions, Zone zone) {
+        Pion meilleur = null;
+        for (Pion p : pions) {
+            if (attaquable(p) && (zone == null || p.getZone() == zone)
+                    && (meilleur == null || p.getPosition() > meilleur.getPosition())) {
+                meilleur = p;
             }
         }
-        List<Pion> tirage = new ArrayList<>(candidats);
-        tirage.add(enTete);
-        return tirage.get(hasard.nextInt(tirage.size()));
+        return meilleur;
     }
 
-    /**
-     * Sur les autres postes : seulement l'animation (l'effet est déjà dans la base).
-     *
-     * @param typeMonstre "SANGLIER", "TEMPETE" ou "RAT"
-     * @param cible pion visé
-     */
-    public void animer(String typeMonstre, Pion cible) {
-        for (Monstre monstre : monstres) {
-            if (monstre.getType().equals(typeMonstre)) {
-                monstre.seDeplacerVers(cible);
-                return;
-            }
-        }
-    }
-
-    @Override
-    public void miseAJour() {
-        for (Monstre monstre : monstres) {
-            monstre.miseAJour();
-        }
-    }
-
+    /** @return vrai si un monstre est en route */
     @Override
     public boolean estEnMouvement() {
-        for (Monstre monstre : monstres) {
-            if (monstre.estEnMouvement()) {
+        for (Monstre m : monstres) {
+            if (m.estEnMouvement()) {
                 return true;
             }
         }
@@ -144,9 +133,23 @@ public class GestionMonstres implements Dessinable, Animable {
     }
 
     @Override
-    public void rendu(Graphics2D contexte) {
-        for (Monstre monstre : monstres) {
-            monstre.rendu(contexte);
+    public void miseAJour() {
+        for (Monstre m : monstres) {
+            m.miseAJour();
+        }
+    }
+
+    @Override
+    public void rendu(Graphics2D g) {
+        for (Monstre m : monstres) {
+            if (!m.estEnMouvement()) {
+                m.rendu(g);
+            }
+        }
+        for (Monstre m : monstres) {
+            if (m.estEnMouvement()) {
+                m.rendu(g);
+            }
         }
     }
 }

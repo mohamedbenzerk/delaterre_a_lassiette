@@ -1,170 +1,171 @@
 /*
  * De la terre à l'assiette — projet INFO2 (SUPMICROTECH-ENSMM)
- * Propriétaire de ce fichier : DevIG_MONSTER (IG-1 à IG-4).
- * Signatures publiques fixées par docs/CONTRAT_CODE.md : ne pas les changer sans DevMO.
+ * Version 2 : jeu de dés.
  */
 package moteur;
 
 import java.awt.Color;
 import java.awt.Graphics2D;
-import java.awt.image.BufferedImage;
+import java.awt.Point;
+import java.awt.geom.AffineTransform;
+import java.awt.geom.Ellipse2D;
 
 /**
- * Un monstre (PNJ). Le déplacement est écrit une seule fois ici ;
- * chaque monstre écrit seulement son effet dans agir() (polymorphisme).
+ * Un monstre qui garde une zone. Quand le dé des monstres le désigne, il quitte son repaire,
+ * fonce sur sa cible, la frappe (la cible recule) puis rentre.
  * <p>
- * Une attaque se passe en 3 étapes : le monstre va jusqu'au pion (ALLER), s'agite
- * un court instant sur sa case (ATTAQUE, c'est là que l'effet s'applique), puis
- * revient à sa place de repos (RETOUR).
+ * États : REPOS → ALLER → ATTAQUE → RETOUR → REPOS. Les sous-classes donnent la vitesse,
+ * la façon de se déplacer, l'animation au repos et le recul infligé.
  */
 public abstract class Monstre implements Dessinable, Animable {
 
-    /** Taille de l'image du monstre, en pixels. */
-    public static final int TAILLE = 48;
-    /** Vitesse du monstre, en pixels par image. */
-    private static final int VITESSE = 14;
-    /** Durée de l'attaque sur la case du pion, en images (12 x 40 ms ≈ 0,5 s). */
-    private static final int DUREE_ATTAQUE = 12;
-    private static final Color COULEUR_SECOURS = new Color(110, 70, 40);
+    private static final long DUREE_ATTAQUE = 520;
+    private static final Color OMBRE = new Color(20, 30, 10, 80);
 
-    /** Étapes de l'animation du monstre. */
     private enum Etat {
         REPOS, ALLER, ATTAQUE, RETOUR
     }
 
-    /** Zone où le monstre agit. */
-    protected final Zone zone;
-    /** Abscisse de la place de repos, en pixels. */
-    protected final int xRepos;
-    /** Ordonnée de la place de repos, en pixels. */
-    protected final int yRepos;
-    /** Abscisse actuelle, en pixels. */
-    protected double x;
-    /** Ordonnée actuelle, en pixels. */
-    protected double y;
-    /** Pion visé par l'attaque en cours (null au repos). */
-    protected Pion cible;
-    private final BufferedImage image;
-    private Etat etat;
-    private int compteur;
-    private Jeu jeuAAppliquer;
-    private int xCible;
-    private int yCible;
+    private final Zone zone;
+    private final double xRepos;
+    private final double yRepos;
+    private double x;
+    private double y;
+    private double departX;
+    private double departY;
+    private double cibleX;
+    private double cibleY;
+    private long debutEtat;
+    private long dureeEtat;
+    private Etat etat = Etat.REPOS;
+    private Runnable impact;
+    private boolean versLaDroite;
 
     /**
-     * Crée un monstre à sa place de repos.
-     *
-     * @param zone zone où le monstre agit
-     * @param xRepos abscisse de repos en pixels
-     * @param yRepos ordonnée de repos en pixels
-     * @param cheminImage image du monstre, par exemple "resources/sprites/sanglier.png"
+     * @param zone zone gardée par le monstre
+     * @param repos position de repos (repaire)
      */
-    protected Monstre(Zone zone, int xRepos, int yRepos, String cheminImage) {
+    protected Monstre(Zone zone, Point repos) {
         this.zone = zone;
-        this.xRepos = xRepos;
-        this.yRepos = yRepos;
-        this.x = xRepos;
-        this.y = yRepos;
-        this.image = Images.charger(cheminImage);
-        this.etat = Etat.REPOS;
+        this.xRepos = repos.x;
+        this.yRepos = repos.y;
+        this.x = repos.x;
+        this.y = repos.y;
     }
 
-    /** @return zone où le monstre agit */
+    /** @return zone gardée */
     public Zone getZone() {
         return zone;
     }
 
-    /** @return "SANGLIER", "TEMPETE" ou "RAT" */
+    /** @return "SANGLIER", "TEMPETE" ou "RAT" (colonne type de la table MONSTRE) */
     public abstract String getType();
 
-    /** @return abscisse du monstre en pixels */
-    public int getX() {
-        return (int) Math.round(x);
+    /** @return nom affiché, par exemple "le Sanglier" */
+    public abstract String getNom();
+
+    /** @return nom de l'icône */
+    public abstract String getIcone();
+
+    /** @return nombre de cases de recul infligées */
+    public abstract int getRecul();
+
+    /** @return phrase du journal quand le monstre frappe, par exemple "charge" */
+    public abstract String getVerbe();
+
+    /** @return vitesse en pixels par seconde */
+    protected abstract double getVitesse();
+
+    /** @return taille de l'icône */
+    protected abstract int getTaille();
+
+    /**
+     * Position pendant un trajet (les sous-classes ajoutent des bonds, des vagues…).
+     *
+     * @param t avancement du trajet (0 à 1)
+     * @param ecart décalage de base (0 en ligne droite)
+     * @return décalage vertical à ajouter, en pixels
+     */
+    protected abstract double decalageTrajet(double t, double ecart);
+
+    /**
+     * Petit mouvement au repos, pour que le monstre ait l'air vivant.
+     *
+     * @param temps temps actuel en millisecondes
+     * @return décalage vertical en pixels
+     */
+    protected abstract double flottementRepos(long temps);
+
+    /**
+     * Rotation de l'icône (la Tempête tourne sur elle-même).
+     *
+     * @param temps temps actuel
+     * @return angle en radians
+     */
+    protected double rotation(long temps) {
+        return 0;
     }
 
-    /** @return ordonnée du monstre en pixels */
-    public int getY() {
-        return (int) Math.round(y);
+    /** @return vrai si l'icône d'origine regarde vers la gauche (on la retourne pour aller à droite) */
+    protected boolean regardeAGauche() {
+        return true;
     }
 
     /**
-     * Lance l'animation jusqu'au pion visé, puis le retour à la place de repos.
-     * Seulement l'animation : sert sur les postes qui ne calculent pas le tour du monstre.
+     * Le monstre fonce vers un point, frappe, puis rentre.
      *
-     * @param cible pion visé
+     * @param px x visé (le pion)
+     * @param py y visé
+     * @param aLImpact action lancée au moment du coup (recul de la cible…)
      */
-    public void seDeplacerVers(Pion cible) {
-        this.cible = cible;
-        // Garder la case visée même si la position du pion est relue en réseau.
-        this.xCible = cible.getX() - TAILLE / 4;
-        this.yCible = cible.getY() - TAILLE / 4;
-        this.jeuAAppliquer = null;
-        this.etat = Etat.ALLER;
+    public void attaquer(double px, double py, Runnable aLImpact) {
+        this.cibleX = px + (px > x ? -22 : 22);
+        this.cibleY = py - 6;
+        this.impact = aLImpact;
+        commencer(Etat.ALLER, cibleX, cibleY);
+        Son.jouer(Son.Effet.MONSTRE);
     }
 
-    /**
-     * Lance l'attaque complète : animation, puis effet (agir) quand le monstre arrive sur le pion.
-     * Utilisée par GestionMonstres sur le poste qui calcule le tour du monstre.
-     *
-     * @param cible pion visé
-     * @param jeu la partie en cours
-     */
-    void attaquer(Pion cible, Jeu jeu) {
-        seDeplacerVers(cible);
-        this.jeuAAppliquer = jeu;
-    }
-
-    /**
-     * Applique l'effet du monstre sur la cible (appelé quand il arrive sur sa case).
-     *
-     * @param cible pion visé
-     * @param jeu la partie en cours
-     */
-    public abstract void agir(Pion cible, Jeu jeu);
-
-    /**
-     * Rapproche le monstre d'un point.
-     *
-     * @return vrai si le point est atteint
-     */
-    private boolean avancerVers(double xCible, double yCible) {
-        double dx = xCible - x;
-        double dy = yCible - y;
-        double distance = Math.hypot(dx, dy);
-        if (distance <= VITESSE) {
-            x = xCible;
-            y = yCible;
-            return true;
+    private void commencer(Etat nouvelEtat, double versX, double versY) {
+        etat = nouvelEtat;
+        departX = x;
+        departY = y;
+        debutEtat = Horloge.maintenant();
+        double distance = Math.hypot(versX - x, versY - y);
+        dureeEtat = nouvelEtat == Etat.ATTAQUE ? DUREE_ATTAQUE : (long) Math.max(350, distance / getVitesse() * 1000);
+        if (Math.abs(versX - x) > 1) {
+            versLaDroite = versX > x;
         }
-        x += dx / distance * VITESSE;
-        y += dy / distance * VITESSE;
-        return false;
     }
 
     @Override
     public void miseAJour() {
+        if (etat == Etat.REPOS) {
+            return;
+        }
+        double t = Horloge.avancement(debutEtat, dureeEtat);
         switch (etat) {
             case ALLER:
-                // Le centre du monstre (48 px) va sur le centre du pion (24 px).
-                if (avancerVers(xCible, yCible)) {
-                    if (jeuAAppliquer != null) {
-                        agir(cible, jeuAAppliquer);
-                        jeuAAppliquer = null;
+                deplacer(t, cibleX, cibleY);
+                if (t >= 1) {
+                    if (impact != null) {
+                        impact.run();
+                        impact = null;
                     }
-                    compteur = DUREE_ATTAQUE;
-                    etat = Etat.ATTAQUE;
+                    commencer(Etat.ATTAQUE, x, y);
                 }
                 break;
             case ATTAQUE:
-                compteur--;
-                if (compteur <= 0) {
-                    etat = Etat.RETOUR;
+                if (t >= 1) {
+                    commencer(Etat.RETOUR, xRepos, yRepos);
                 }
                 break;
             case RETOUR:
-                if (avancerVers(xRepos, yRepos)) {
-                    cible = null;
+                deplacer(t, xRepos, yRepos);
+                if (t >= 1) {
                     etat = Etat.REPOS;
+                    x = xRepos;
+                    y = yRepos;
                 }
                 break;
             default:
@@ -172,24 +173,46 @@ public abstract class Monstre implements Dessinable, Animable {
         }
     }
 
+    private void deplacer(double t, double versX, double versY) {
+        double u = Easing.entreeSortieSinus(t);
+        x = Easing.lerp(departX, versX, u);
+        y = Easing.lerp(departY, versY, u) + decalageTrajet(t, 0);
+    }
+
+    /** @return vrai tant que le monstre n'est pas rentré */
     @Override
     public boolean estEnMouvement() {
         return etat != Etat.REPOS;
     }
 
-    /**
-     * Dessine le monstre ; pendant l'attaque, il tremble un peu.
-     *
-     * @param contexte contexte graphique
-     */
+    /** @return x actuel */
+    public double getX() {
+        return x;
+    }
+
+    /** @return y actuel */
+    public double getY() {
+        return y;
+    }
+
     @Override
-    public void rendu(Graphics2D contexte) {
-        int decalage = etat == Etat.ATTAQUE ? (compteur % 2 == 0 ? 3 : -3) : 0;
-        if (image != null) {
-            contexte.drawImage(image, getX() + decalage, getY(), TAILLE, TAILLE, null);
-        } else {
-            contexte.setColor(COULEUR_SECOURS);
-            contexte.fillOval(getX() + decalage, getY(), TAILLE, TAILLE);
+    public void rendu(Graphics2D g) {
+        long temps = Horloge.maintenant();
+        double dy = etat == Etat.REPOS ? flottementRepos(temps) : 0;
+        double dx = 0;
+        if (etat == Etat.ATTAQUE) {
+            dx = Math.sin(temps / 25.0) * 4;
         }
+        int taille = getTaille();
+        g.setColor(OMBRE);
+        g.fill(new Ellipse2D.Double(x - taille * 0.38, y + taille * 0.32, taille * 0.76, taille * 0.2));
+        AffineTransform ancien = g.getTransform();
+        g.translate(x + dx, y + dy);
+        g.rotate(rotation(temps));
+        if (versLaDroite == regardeAGauche() && etat != Etat.REPOS) {
+            g.scale(-1, 1);
+        }
+        Images.dessinerIcone(g, getIcone(), 0, 0, taille);
+        g.setTransform(ancien);
     }
 }

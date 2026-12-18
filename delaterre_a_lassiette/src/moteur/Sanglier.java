@@ -1,30 +1,21 @@
 /*
  * De la terre à l'assiette — projet INFO2 (SUPMICROTECH-ENSMM)
- * Propriétaire de ce fichier : DevIG_MONSTER (IG-1 à IG-4).
- * Signatures publiques fixées par docs/CONTRAT_CODE.md : ne pas les changer sans DevMO.
+ * Version 2 : jeu de dés.
  */
 package moteur;
 
+import java.awt.Point;
+
 /**
- * Le Sanglier, monstre de la Ferme (Version 1) : il fait reculer la cible de 2 cases.
- * <p>
- * Règle choisie le 23/11 (à valider par le PO) : le Sanglier ne vole plus d'ingrédient.
- * Avec le vol, le dernier joueur resté dans la Ferme perdait ses ingrédients presque
- * à chaque tour et la partie ne finissait pas (simulations : des centaines de tours).
+ * Le Sanglier garde la Ferme : il galope (petits bonds) et fait reculer sa cible de 2 cases.
  */
 public class Sanglier extends Monstre {
 
-    /** Nombre de cases de recul. */
-    public static final int RECUL = 2;
-
     /**
-     * Crée le Sanglier à sa place de repos.
-     *
-     * @param xRepos abscisse de repos en pixels
-     * @param yRepos ordonnée de repos en pixels
+     * @param repos position de son repaire (dans le champ)
      */
-    public Sanglier(int xRepos, int yRepos) {
-        super(Zone.FERME, xRepos, yRepos, "resources/sprites/sanglier.png");
+    public Sanglier(Point repos) {
+        super(Zone.FERME, repos);
     }
 
     @Override
@@ -32,17 +23,43 @@ public class Sanglier extends Monstre {
         return "SANGLIER";
     }
 
-    /**
-     * La cible recule de 2 cases, sauf si un Épouvantail la protège.
-     * Le message du journal est écrit par Jeu, qui compare la cible avant et après.
-     *
-     * @param cible pion visé
-     * @param jeu la partie en cours
-     */
     @Override
-    public void agir(Pion cible, Jeu jeu) {
-        if (cible.getToursEpouvantail() == 0) {
-            cible.reculer(RECUL);
-        }
+    public String getNom() {
+        return "le Sanglier";
+    }
+
+    @Override
+    public String getIcone() {
+        return "sanglier";
+    }
+
+    @Override
+    public int getRecul() {
+        return 2;
+    }
+
+    @Override
+    public String getVerbe() {
+        return "charge";
+    }
+
+    @Override
+    protected double getVitesse() {
+        return 520;
+    }
+
+    @Override
+    protected int getTaille() {
+        return 56;
+    }
+
+    @Override
+    protected double decalageTrajet(double t, double ecart) {
+        return -Math.abs(Math.sin(t * Math.PI * 6)) * 9;
+    }
+
+    @Override
+    protected double flottementRepos(long temps) {
+        return Math.sin(temps / 420.0) * 1.5;
     }
 }
