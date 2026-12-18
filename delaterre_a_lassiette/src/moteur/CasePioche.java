@@ -1,34 +1,56 @@
 /*
  * De la terre à l'assiette — projet INFO2 (SUPMICROTECH-ENSMM)
- * Propriétaire de ce fichier : DevMO (MO-1 à MO-3).
- * Signatures publiques fixées par docs/CONTRAT_CODE.md : ne pas les changer sans DevMO.
+ * Version 2 : jeu de dés.
  */
 package moteur;
 
+import java.awt.Color;
+
 /**
- * Case qui donne une carte en plus (Ferme) : le joueur pioche puis rejoue tout de suite.
+ * Case Pioche : le joueur qui s'y arrête gagne une carte (si sa main n'est pas pleine).
  */
 public class CasePioche extends Case {
 
+    private static final Color ANNEAU = new Color(142, 92, 217);
+    private static final Color FOND = new Color(239, 228, 255);
+
     /**
-     * Crée la case.
-     *
-     * @param zone zone de la case
-     * @param index position dans la zone
-     * @param colonne colonne de la tuile en haut à gauche
-     * @param ligne ligne de la tuile en haut à gauche
+     * @param zone zone
+     * @param index numéro dans la zone
+     * @param x centre x
+     * @param y centre y
      */
-    public CasePioche(Zone zone, int index, int colonne, int ligne) {
-        super(zone, index, colonne, ligne);
+    public CasePioche(Zone zone, int index, int x, int y) {
+        super(zone, index, x, y);
     }
 
     @Override
-    public void appliquerEffet(Pion pion, Jeu jeu) {
-        jeu.donnerCarteBonus(pion);
+    public String getNomIcone() {
+        return "pioche";
     }
 
     @Override
-    protected String getNomIcone() {
-        return "pioche.png";
+    public String getEtiquette() {
+        return "Pioche";
+    }
+
+    @Override
+    public String getDescription() {
+        return "Pioche : arrête-toi ici pour gagner une carte.";
+    }
+
+    @Override
+    public Color getCouleur() {
+        return FOND;
+    }
+
+    @Override
+    public Color getCouleurAnneau() {
+        return ANNEAU;
+    }
+
+    @Override
+    public void appliquer(Pion pion, Jeu jeu) {
+        jeu.donnerCarte(pion, "pioche une carte");
     }
 }

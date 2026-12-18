@@ -1,34 +1,45 @@
 /*
  * De la terre à l'assiette — projet INFO2 (SUPMICROTECH-ENSMM)
- * Propriétaire de ce fichier : DevMO (MO-1 à MO-3).
- * Signatures publiques fixées par docs/CONTRAT_CODE.md : ne pas les changer sans DevMO.
+ * Version 2 : jeu de dés.
  */
 package moteur;
 
+import java.awt.Color;
+
 /**
- * Case de départ de tous les pions (Ferme, index 0).
+ * Case de départ de tous les pions (première case de la Ferme).
  */
 public class CaseDepart extends Case {
 
+    private static final Color OR = new Color(242, 182, 50);
+
     /**
-     * Crée la case.
-     *
-     * @param zone zone de la case
-     * @param index position dans la zone
-     * @param colonne colonne de la tuile en haut à gauche
-     * @param ligne ligne de la tuile en haut à gauche
+     * @param zone zone (la Ferme)
+     * @param index numéro dans la zone (0)
+     * @param x centre x
+     * @param y centre y
      */
-    public CaseDepart(Zone zone, int index, int colonne, int ligne) {
-        super(zone, index, colonne, ligne);
+    public CaseDepart(Zone zone, int index, int x, int y) {
+        super(zone, index, x, y);
     }
 
     @Override
-    public void appliquerEffet(Pion pion, Jeu jeu) {
-        // Pas d'effet : on repasse simplement par le Départ en faisant le tour de la Ferme.
+    public String getNomIcone() {
+        return "depart";
     }
 
     @Override
-    protected String getNomIcone() {
-        return "depart.png";
+    public String getEtiquette() {
+        return "Départ";
+    }
+
+    @Override
+    public String getDescription() {
+        return "Départ : tous les fermiers partent d'ici.";
+    }
+
+    @Override
+    public Color getCouleurAnneau() {
+        return OR;
     }
 }

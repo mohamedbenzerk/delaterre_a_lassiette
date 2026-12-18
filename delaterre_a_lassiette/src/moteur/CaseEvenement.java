@@ -1,68 +1,69 @@
 /*
  * De la terre à l'assiette — projet INFO2 (SUPMICROTECH-ENSMM)
- * Propriétaire de ce fichier : DevMO (MO-1 à MO-3).
- * Signatures publiques fixées par docs/CONTRAT_CODE.md : ne pas les changer sans DevMO.
+ * Version 2 : jeu de dés.
  */
 package moteur;
 
-import java.util.Locale;
+import java.awt.Color;
 
 /**
- * Case Événement de la Route : BOUCHON, RACCOURCI ou STATION.
+ * Case spéciale avec un effet quand on s'y arrête (Bouchon, Raccourci, Station, Boue).
+ * Chaque sous-classe donne son icône, ses couleurs et son effet.
  * <p>
- * L'effet de la case où le pion arrive ensuite n'est pas appliqué (pas d'enchaînement).
+ * Règle : les effets ne s'enchaînent pas (une case atteinte grâce à un effet n'a pas d'effet).
  */
-public class CaseEvenement extends Case {
+public abstract class CaseEvenement extends Case {
 
-    /** Le camion recule de 1 case. */
-    public static final String BOUCHON = "BOUCHON";
-    /** Le camion avance de 2 cases. */
-    public static final String RACCOURCI = "RACCOURCI";
-    /** Station-service : le joueur pioche une carte en plus et rejoue. */
-    public static final String STATION = "STATION";
-
-    private final String type;
+    private final Color anneau;
+    private final Color fond;
 
     /**
-     * Crée la case.
-     *
-     * @param zone zone de la case
-     * @param index position dans la zone
-     * @param colonne colonne de la tuile en haut à gauche
-     * @param ligne ligne de la tuile en haut à gauche
-     * @param type BOUCHON (recule de 1), RACCOURCI (avance de 2) ou STATION (carte en plus)
+     * @param zone zone
+     * @param index numéro dans la zone
+     * @param x centre x
+     * @param y centre y
+     * @param anneau couleur de l'anneau
+     * @param fond couleur de l'intérieur
      */
-    public CaseEvenement(Zone zone, int index, int colonne, int ligne, String type) {
-        super(zone, index, colonne, ligne);
-        this.type = type;
+    protected CaseEvenement(Zone zone, int index, int x, int y, Color anneau, Color fond) {
+        super(zone, index, x, y);
+        this.anneau = anneau;
+        this.fond = fond;
     }
 
-    /** @return BOUCHON, RACCOURCI ou STATION */
-    public String getType() {
-        return type;
-    }
-
-    @Override
-    public void appliquerEffet(Pion pion, Jeu jeu) {
+    /**
+     * Crée la bonne case d'après le paramètre du fichier parcours.txt.
+     *
+     * @param type "BOUCHON", "RACCOURCI", "STATION" ou "BOUE"
+     * @param zone zone
+     * @param index numéro dans la zone
+     * @param x centre x
+     * @param y centre y
+     * @return la case
+     * @throws IllegalArgumentException si le type est inconnu
+     */
+    public static CaseEvenement creer(String type, Zone zone, int index, int x, int y) {
         switch (type) {
-            case BOUCHON:
-                pion.reculer(1);
-                jeu.ajouterAuJournal("Bouchon : " + pion + " recule de 1 case.");
-                break;
-            case RACCOURCI:
-                pion.avancer(2);
-                jeu.ajouterAuJournal("Raccourci : " + pion + " avance de 2 cases.");
-                break;
-            case STATION:
-                jeu.donnerCarteBonus(pion);
-                break;
+            case "BOUCHON":
+                return new CaseBouchon(zone, index, x, y);
+            case "RACCOURCI":
+                return new CaseRaccourci(zone, index, x, y);
+            case "STATION":
+                return new CaseStation(zone, index, x, y);
+            case "BOUE":
+                return new CaseBoue(zone, index, x, y);
             default:
-                System.err.println("Événement inconnu dans parcours.txt : " + type);
+                throw new IllegalArgumentException("Événement inconnu : " + type);
         }
     }
 
     @Override
-    protected String getNomIcone() {
-        return type.toLowerCase(Locale.ROOT) + ".png";
+    public Color getCouleur() {
+        return fond;
+    }
+
+    @Override
+    public Color getCouleurAnneau() {
+        return anneau;
     }
 }

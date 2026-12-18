@@ -1,0 +1,25 @@
+Ressources graphiques et sonores du jeu « De la terre à l'assiette » (version 2)
+===============================================================================
+
+Icônes (dossier icones/)
+  Images PNG 128 px du projet Noto Emoji de Google :
+  https://github.com/googlefonts/noto-emoji (dossier 2D/png/128).
+  Licence : le README du dépôt indique la licence Apache 2.0 pour les images ;
+  le fichier LICENSE du dépôt (copié dans icones/LICENCE_NotoEmoji_OFL.txt)
+  est la SIL Open Font License 1.1 depuis juillet 2024. Les deux licences
+  permettent de réutiliser et de redistribuer ces images en citant la source.
+  Seuls les noms des fichiers ont été changés (en français).
+
+Polices (dossier polices/)
+  Fredoka (Fredoka-SemiBold.ttf) et Nunito (Nunito-SemiBold.ttf, Nunito-ExtraBold.ttf),
+  de https://github.com/google/fonts, licence SIL Open Font License 1.1
+  (textes dans polices/OFL_Fredoka.txt et polices/OFL_Nunito.txt).
+  Les fichiers sont des instances fixes (graisse 600 et 800) des polices variables
+  d'origine ; ces polices n'ont pas de « Reserved Font Name », la modification est permise.
+
+Décor du plateau (dossier tilemap/)
+  Dessiné pour le projet par le script outils/generer_plateau.py (aucune image extérieure
+  sauf les icônes Noto Emoji ci-dessus posées sur le décor).
+
+Sons (dossier sons/)
+  Fabriqués pour le projet par synthèse (script outils/generer_sons.py), sans enregistrement extérieur.

@@ -1,12 +1,19 @@
 /*
  * De la terre à l'assiette — projet INFO2 (SUPMICROTECH-ENSMM)
- * Propriétaire de ce fichier : DevMO (MO-1 à MO-3).
- * Signatures publiques fixées par docs/CONTRAT_CODE.md : ne pas les changer sans DevMO.
+ * Version 2 : jeu de dés.
  */
 package moteur;
 
+import java.awt.BasicStroke;
+import java.awt.Color;
 import java.awt.Graphics2D;
+import java.awt.MultipleGradientPaint;
 import java.awt.Point;
+import java.awt.RadialGradientPaint;
+import java.awt.RenderingHints;
+import java.awt.geom.Ellipse2D;
+import java.awt.geom.Point2D;
+import java.awt.image.BufferedImage;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
@@ -22,76 +29,124 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Le plateau : le décor (TileMap) et les 36 cases du parcours
- * (16 dans la Ferme, 11 sur la Route, 9 dans la Cuisine).
+ * Le plateau : décor (tile mapping) et parcours unique Ferme → Route → Cuisine.
  * <p>
- * Les cases sont lues dans resources/tilemap/parcours.txt. Une ligne par case :
- * {@code zone;index;colonne_tuile;ligne_tuile;type;parametre}. Les lignes
- * {@code MONSTRE;type;zone;colonne_tuile;ligne_tuile} donnent la place de repos des monstres.
+ * Les cases sont lues dans parcours.txt (zone;index;x;y;type;parametre). Elles sont
+ * numérotées de deux façons : dans leur zone (comme dans la base : zone + index_case)
+ * et sur tout le parcours (indice global, 0 = Départ).
+ * <p>
+ * Le décor et les cases ne bougent pas : ils sont dessinés une seule fois dans une image.
  */
-public class Plateau implements Dessinable {
+public final class Plateau implements Dessinable {
 
-    /** Fichier qui décrit les 36 cases, dans src/resources. */
+    /** Largeur du plateau (et de la fenêtre de jeu), en pixels. */
+    public static final int LARGEUR = 1280;
+    /** Hauteur du plateau, en pixels. */
+    public static final int HAUTEUR = 720;
+    /** Cases du parcours. */
     public static final String FICHIER_PARCOURS = "resources/tilemap/parcours.txt";
+    /** Carte du décor (numéros de tuiles). */
+    public static final String FICHIER_CARTE = "resources/tilemap/carte_plateau.txt";
+    /** Image des tuiles du décor. */
+    public static final String FICHIER_TILESET = "resources/tilemap/tileset.png";
+
+    private static final Color LUEUR = new Color(255, 236, 120);
 
     private final TileMap tileMap;
-    private final Map<Zone, List<Case>> cases;
-    private final Map<String, Ingredient> ingredients;
-    private final Map<String, Point> reposMonstres;
-    private int indexGrange;
+    private final List<Case> cases = new ArrayList<>();
+    private final Map<Zone, Integer> debutZone = new EnumMap<>(Zone.class);
+    private final Map<Zone, Integer> tailleZone = new EnumMap<>(Zone.class);
+    private final Map<String, Ingredient> ingredients = creerIngredients();
+    private final Map<String, Point> reposMonstres = new HashMap<>();
+    private final BufferedImage image;
 
     /**
-     * Crée le plateau et lit le fichier parcours.txt.
+     * Charge le décor et le parcours, puis prépare l'image du plateau.
      *
-     * @param tileMap décor du plateau (peut être null pour les tests en console)
-     * @throws IllegalStateException si parcours.txt est absent ou mal écrit
+     * @throws IllegalStateException si un fichier manque ou est mal écrit
      */
-    public Plateau(TileMap tileMap) {
-        this.tileMap = tileMap;
-        this.cases = new EnumMap<>(Zone.class);
-        for (Zone zone : Zone.values()) {
-            cases.put(zone, new ArrayList<>());
-        }
-        this.ingredients = creerIngredients();
-        this.reposMonstres = new HashMap<>();
-        this.indexGrange = -1;
+    public Plateau() {
+        this.tileMap = new TileMap(FICHIER_CARTE, FICHIER_TILESET);
         chargerParcours();
+        this.image = dessinerImage();
+    }
+
+    // ----------------------------------------------------------- parcours
+
+    /** @return nombre total de cases */
+    public int nbCases() {
+        return cases.size();
+    }
+
+    /** @return indice global de l'Assiette (dernière case) */
+    public int getIndexArrivee() {
+        return cases.size() - 1;
     }
 
     /**
-     * @param zone zone voulue
-     * @param index position dans la zone
-     * @return la case, ou null si elle n'existe pas
+     * @param indexGlobal numéro sur le parcours
+     * @return la case (bornée au parcours)
+     */
+    public Case getCase(int indexGlobal) {
+        return cases.get(Math.max(0, Math.min(indexGlobal, cases.size() - 1)));
+    }
+
+    /**
+     * @param zone zone
+     * @param index numéro dans la zone
+     * @return la case
      */
     public Case getCase(Zone zone, int index) {
-        List<Case> liste = cases.get(zone);
-        if (index < 0 || index >= liste.size()) {
-            return null;
-        }
-        return liste.get(index);
+        return getCase(indexGlobal(zone, index));
+    }
+
+    /** @return toutes les cases dans l'ordre du parcours (liste non modifiable) */
+    public List<Case> getCases() {
+        return Collections.unmodifiableList(cases);
     }
 
     /**
-     * @param zone zone voulue
-     * @return nombre de cases de la zone (FERME 16, ROUTE 11, CUISINE 9)
+     * @param zone zone
+     * @return nombre de cases de la zone
      */
     public int nbCases(Zone zone) {
-        return cases.get(zone).size();
-    }
-
-    /** @return position de la Grange dans la Ferme (11) */
-    public int getIndexGrange() {
-        return indexGrange;
-    }
-
-    /** @return décor du plateau */
-    public TileMap getTileMap() {
-        return tileMap;
+        return tailleZone.getOrDefault(zone, 0);
     }
 
     /**
-     * @param code code de l'ingrédient, par exemple "CAROTTE" ou "POMME_DE_TERRE"
-     * @return l'ingrédient, ou null s'il n'existe pas
+     * Convertit une position de la base (zone + index_case) en indice global.
+     *
+     * @param zone zone
+     * @param index numéro dans la zone
+     * @return indice global
+     */
+    public int indexGlobal(Zone zone, int index) {
+        int taille = nbCases(zone);
+        int borne = Math.max(0, Math.min(index, taille - 1));
+        return debutZone.getOrDefault(zone, 0) + borne;
+    }
+
+    /**
+     * Cherche la case sous la souris.
+     *
+     * @param x x dans le plateau
+     * @param y y dans le plateau
+     * @return la case, ou null
+     */
+    public Case caseSous(double x, double y) {
+        for (Case c : cases) {
+            if (Math.hypot(x - c.getX(), y - c.getY()) <= c.getRayon()) {
+                return c;
+            }
+        }
+        return null;
+    }
+
+    // ----------------------------------------------------------- ingrédients et monstres
+
+    /**
+     * @param code code de l'ingrédient, par exemple "CAROTTE"
+     * @return l'ingrédient, ou null
      */
     public Ingredient getIngredient(String code) {
         return ingredients.get(code);
@@ -103,18 +158,87 @@ public class Plateau implements Dessinable {
     }
 
     /**
-     * Place de repos d'un monstre, lue dans parcours.txt (utile pour GestionMonstres).
-     *
      * @param typeMonstre "SANGLIER", "TEMPETE" ou "RAT"
-     * @return coin haut-gauche en pixels, ou null si le monstre n'est pas dans le fichier
+     * @return position de repos du monstre (centre), ou le centre du plateau
      */
     public Point getReposMonstre(String typeMonstre) {
-        Point repos = reposMonstres.get(typeMonstre);
-        return repos == null ? null : new Point(repos);
+        Point p = reposMonstres.get(typeMonstre);
+        return p == null ? new Point(LARGEUR / 2, HAUTEUR / 2) : new Point(p);
+    }
+
+    /** @return le tile mapping du décor */
+    public TileMap getTileMap() {
+        return tileMap;
+    }
+
+    // ----------------------------------------------------------- rendu
+
+    @Override
+    public void rendu(Graphics2D contexte) {
+        contexte.drawImage(image, 0, 0, null);
+    }
+
+    /** @return l'image complète du plateau (décor + cases), pour les écrans de menu */
+    public BufferedImage getImage() {
+        return image;
     }
 
     /**
-     * Crée les 9 ingrédients du jeu (mêmes noms que la table INGREDIENT).
+     * Montre le chemin qu'un pion va suivre : petites lueurs sur les cases traversées
+     * et un anneau qui pulse sur la case d'arrivée.
+     *
+     * @param g contexte
+     * @param depuis case de départ (non comprise)
+     * @param jusqua case d'arrivée
+     * @param couleur couleur du joueur
+     */
+    public void dessinerChemin(Graphics2D g, int depuis, int jusqua, Color couleur) {
+        double pulsation = 0.5 + 0.5 * Math.sin(Horloge.maintenant() / 140.0);
+        int fin = Math.max(0, Math.min(jusqua, cases.size() - 1));
+        int pas = fin >= depuis ? 1 : -1;
+        for (int i = depuis + pas; i != fin; i += pas) {
+            Case c = cases.get(i);
+            g.setColor(new Color(255, 255, 255, 170));
+            g.fill(new Ellipse2D.Double(c.getX() - 7, c.getY() - 7, 14, 14));
+            g.setColor(couleur);
+            g.fill(new Ellipse2D.Double(c.getX() - 4.5, c.getY() - 4.5, 9, 9));
+        }
+        Case arrivee = cases.get(fin);
+        double r = arrivee.getRayon() + 6 + 4 * pulsation;
+        g.setStroke(new BasicStroke(5f));
+        g.setColor(new Color(LUEUR.getRed(), LUEUR.getGreen(), LUEUR.getBlue(), (int) (150 + 100 * pulsation)));
+        g.draw(new Ellipse2D.Double(arrivee.getX() - r, arrivee.getY() - r, 2 * r, 2 * r));
+        g.setStroke(new BasicStroke(2.5f));
+        g.setColor(couleur);
+        g.draw(new Ellipse2D.Double(arrivee.getX() - r + 4, arrivee.getY() - r + 4, 2 * r - 8, 2 * r - 8));
+    }
+
+    /**
+     * Prépare l'image du plateau : décor, ombrage des bords, puis cases.
+     *
+     * @return l'image
+     */
+    private BufferedImage dessinerImage() {
+        BufferedImage resultat = new BufferedImage(LARGEUR, HAUTEUR, BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = resultat.createGraphics();
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+        tileMap.rendu(g);
+        g.setPaint(new RadialGradientPaint(new Point2D.Double(LARGEUR / 2.0, HAUTEUR / 2.0), LARGEUR * 0.72f,
+                new float[]{0.55f, 1f}, new Color[]{new Color(0, 0, 0, 0), new Color(20, 30, 10, 95)},
+                MultipleGradientPaint.CycleMethod.NO_CYCLE));
+        g.fillRect(0, 0, LARGEUR, HAUTEUR);
+        for (Case c : cases) {
+            c.rendu(g);
+        }
+        g.dispose();
+        return resultat;
+    }
+
+    // ----------------------------------------------------------- chargement
+
+    /**
+     * Les 9 ingrédients (mêmes identifiants que la table INGREDIENT).
      *
      * @return les ingrédients rangés par code ("CAROTTE", "POMME_DE_TERRE"…)
      */
@@ -135,113 +259,86 @@ public class Plateau implements Dessinable {
     }
 
     /**
-     * Lit parcours.txt et crée les cases (zone;index;colonne;ligne;type;parametre).
+     * Lit parcours.txt : les cases (dans l'ordre du parcours) et la position de repos des monstres.
      */
     private void chargerParcours() {
         InputStream flux = getClass().getClassLoader().getResourceAsStream(FICHIER_PARCOURS);
         if (flux == null) {
-            throw new IllegalStateException("Fichier introuvable : src/" + FICHIER_PARCOURS);
+            throw new IllegalStateException("Parcours introuvable : src/" + FICHIER_PARCOURS);
         }
-        int numeroLigne = 0;
         try (BufferedReader lecteur = new BufferedReader(new InputStreamReader(flux, StandardCharsets.UTF_8))) {
             String ligne;
+            int numero = 0;
             while ((ligne = lecteur.readLine()) != null) {
-                numeroLigne++;
+                numero++;
                 ligne = ligne.trim();
                 if (ligne.isEmpty() || ligne.startsWith("#")) {
                     continue;
                 }
-                lireLigne(ligne.split(";"));
+                String[] champs = ligne.split(";");
+                if ("MONSTRE".equals(champs[0])) {
+                    reposMonstres.put(champs[1], new Point(Integer.parseInt(champs[3]), Integer.parseInt(champs[4])));
+                } else {
+                    ajouterCase(champs, numero);
+                }
             }
-        } catch (IOException e) {
-            throw new IllegalStateException("Lecture impossible de " + FICHIER_PARCOURS, e);
-        } catch (RuntimeException e) {
-            throw new IllegalStateException(FICHIER_PARCOURS + ", ligne " + numeroLigne + " : " + e.getMessage(), e);
+        } catch (IOException | RuntimeException e) {
+            throw new IllegalStateException("Lecture impossible de " + FICHIER_PARCOURS + " : " + e.getMessage(), e);
         }
-        for (Zone zone : Zone.values()) {
-            if (cases.get(zone).isEmpty()) {
-                throw new IllegalStateException(FICHIER_PARCOURS + " : aucune case dans la zone " + zone);
-            }
-        }
-        if (indexGrange < 0) {
-            throw new IllegalStateException(FICHIER_PARCOURS + " : la Ferme n'a pas de case GRANGE");
+        if (cases.isEmpty() || !(cases.get(cases.size() - 1) instanceof CaseArrivee)) {
+            throw new IllegalStateException(FICHIER_PARCOURS + " : la dernière case doit être l'Assiette (ARRIVEE).");
         }
     }
 
     /**
-     * Crée la case (ou la place de repos du monstre) décrite par une ligne du fichier.
-     *
-     * @param champs les champs de la ligne, séparés par « ; »
+     * Crée une case à partir d'une ligne zone;index;x;y;type;parametre.
      */
-    private void lireLigne(String[] champs) {
-        if ("MONSTRE".equals(champs[0])) {
-            int x = Integer.parseInt(champs[3].trim()) * TileMap.TAILLE_TUILE;
-            int y = Integer.parseInt(champs[4].trim()) * TileMap.TAILLE_TUILE;
-            reposMonstres.put(champs[1].trim(), new Point(x, y));
-            return;
-        }
+    private void ajouterCase(String[] champs, int numeroLigne) {
         if (champs.length < 6) {
-            throw new IllegalArgumentException("6 champs attendus");
+            throw new IllegalArgumentException("ligne " + numeroLigne + " incomplète");
         }
-        Zone zone = Zone.valueOf(champs[0].trim());
-        int index = Integer.parseInt(champs[1].trim());
-        int colonne = Integer.parseInt(champs[2].trim());
-        int ligne = Integer.parseInt(champs[3].trim());
-        String type = champs[4].trim();
-        String parametre = champs[5].trim();
-        List<Case> liste = cases.get(zone);
-        if (index != liste.size()) {
-            throw new IllegalArgumentException("index " + index + " inattendu (attendu : " + liste.size() + ")");
+        Zone zone = Zone.valueOf(champs[0]);
+        int index = Integer.parseInt(champs[1]);
+        int x = Integer.parseInt(champs[2]);
+        int y = Integer.parseInt(champs[3]);
+        String type = champs[4];
+        String parametre = champs[5];
+        if (index != nbCases(zone)) {
+            throw new IllegalArgumentException("ligne " + numeroLigne + " : les cases de " + zone + " doivent se suivre");
         }
-        liste.add(creerCase(zone, index, colonne, ligne, type, parametre));
-    }
-
-    /**
-     * Choisit la bonne sous-classe de Case d'après le type écrit dans parcours.txt.
-     *
-     * @param zone zone de la case
-     * @param index position dans la zone
-     * @param colonne colonne de la tuile en haut à gauche
-     * @param ligne ligne de la tuile en haut à gauche
-     * @param type DEPART, INGREDIENT, PIOCHE, GRANGE, EVENEMENT, ARRIVEE ou SIMPLE
-     * @param parametre ingrédient, événement ou étape (« - » si rien)
-     * @return la case créée
-     */
-    private Case creerCase(Zone zone, int index, int colonne, int ligne, String type, String parametre) {
+        Case nouvelle;
         switch (type) {
             case "DEPART":
-                return new CaseDepart(zone, index, colonne, ligne);
+                nouvelle = new CaseDepart(zone, index, x, y);
+                break;
             case "INGREDIENT":
                 Ingredient ingredient = ingredients.get(parametre);
                 if (ingredient == null) {
-                    throw new IllegalArgumentException("ingrédient inconnu : " + parametre);
+                    throw new IllegalArgumentException("ligne " + numeroLigne + " : ingrédient inconnu " + parametre);
                 }
-                return new CaseIngredient(zone, index, colonne, ligne, ingredient);
+                nouvelle = new CaseIngredient(zone, index, x, y, ingredient);
+                break;
             case "PIOCHE":
-                return new CasePioche(zone, index, colonne, ligne);
+                nouvelle = new CasePioche(zone, index, x, y);
+                break;
             case "GRANGE":
-                indexGrange = index;
-                return new CaseGrange(zone, index, colonne, ligne);
+                nouvelle = new CaseGrange(zone, index, x, y);
+                break;
             case "EVENEMENT":
-                return new CaseEvenement(zone, index, colonne, ligne, parametre);
+                nouvelle = CaseEvenement.creer(parametre, zone, index, x, y);
+                break;
             case "ARRIVEE":
-                return new CaseArrivee(zone, index, colonne, ligne);
-            case "SIMPLE":
-                return new CaseSimple(zone, index, colonne, ligne, parametre);
+                nouvelle = new CaseArrivee(zone, index, x, y);
+                break;
             default:
-                throw new IllegalArgumentException("type de case inconnu : " + type);
+                nouvelle = new CaseSimple(zone, index, x, y, parametre);
+                break;
         }
-    }
-
-    @Override
-    public void rendu(Graphics2D contexte) {
-        if (tileMap != null) {
-            tileMap.rendu(contexte);
+        if (!debutZone.containsKey(zone)) {
+            debutZone.put(zone, cases.size());
         }
-        for (List<Case> liste : cases.values()) {
-            for (Case c : liste) {
-                c.rendu(contexte);
-            }
-        }
+        tailleZone.merge(zone, 1, Integer::sum);
+        nouvelle.setIndexGlobal(cases.size());
+        cases.add(nouvelle);
     }
 }

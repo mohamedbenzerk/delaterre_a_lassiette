@@ -1,13 +1,13 @@
 /*
  * De la terre à l'assiette — projet INFO2 (SUPMICROTECH-ENSMM)
- * Propriétaire de ce fichier : DevMO (MO-1 à MO-3).
- * Signatures publiques fixées par docs/CONTRAT_CODE.md : ne pas les changer sans DevMO.
+ * Version 2 : jeu de dés.
  */
 package moteur;
 
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Un plat à préparer : 4 ingrédients (table RECETTE + COMPOSITION).
@@ -39,6 +39,11 @@ public class Recette {
     /** @return nom du plat */
     public String getNom() {
         return nom;
+    }
+
+    /** @return nom de l'icône du plat, par exemple "tajine" (resources/icones/tajine.png) */
+    public String getNomIcone() {
+        return Ingredient.versCode(nom).toLowerCase(Locale.ROOT);
     }
 
     /** @return les ingrédients du plat (liste non modifiable) */

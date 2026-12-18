@@ -1,61 +1,47 @@
 /*
  * De la terre à l'assiette — projet INFO2 (SUPMICROTECH-ENSMM)
- * Propriétaire de ce fichier : DevMO (MO-1 à MO-3).
- * Signatures publiques fixées par docs/CONTRAT_CODE.md : ne pas les changer sans DevMO.
+ * Version 2 : jeu de dés.
  */
 package moteur;
 
 import java.awt.BasicStroke;
 import java.awt.Color;
-import java.awt.Font;
 import java.awt.Graphics2D;
-import java.awt.Stroke;
-import java.awt.image.BufferedImage;
+import java.awt.RadialGradientPaint;
+import java.awt.geom.Ellipse2D;
+import java.awt.geom.Point2D;
 
 /**
- * Une case du parcours. Une case occupe 2 x 2 tuiles, soit 64 x 64 pixels.
- * <p>
- * Chaque sous-classe définit son effet dans appliquerEffet() : c'est le
- * polymorphisme demandé par le cours (Jeu ne sait pas quel type de case il manipule).
+ * Une case du parcours. Chaque sorte de case a son icône, sa couleur et son effet
+ * (polymorphisme : Jeu appelle traverser() et appliquer() sans connaître la sorte de case).
  */
 public abstract class Case implements Dessinable {
 
-    /** Taille d'une case à l'écran, en pixels. */
-    public static final int TAILLE = 2 * TileMap.TAILLE_TUILE;
+    /** Rayon d'une case ordinaire, en pixels. */
+    public static final int RAYON = 26;
+    /** Taille de l'icône dessinée sur la case. */
+    protected static final int TAILLE_ICONE = 34;
 
-    private static final int MARGE = 3;
-    private static final int ARRONDI = 16;
-    private static final int TAILLE_ICONE = 32;
-    private static final Color FOND = new Color(255, 255, 255, 40);
-    private static final Color TEXTE = new Color(30, 30, 30, 200);
-    private static final Font POLICE = new Font(Font.SANS_SERIF, Font.PLAIN, 10);
-    private static final Stroke TRAIT = new BasicStroke(2f);
-    private static final Color BORD_FERME = new Color(255, 250, 230, 230);
-    private static final Color BORD_ROUTE = new Color(255, 255, 255, 230);
-    private static final Color BORD_CUISINE = new Color(90, 70, 60, 230);
+    private static final Color OMBRE = new Color(40, 50, 20, 70);
+    private static final Color ANNEAU_BLANC = new Color(255, 253, 247);
 
-    /** Zone de la case. */
-    protected final Zone zone;
-    /** Position de la case dans sa zone (0 = première case). */
-    protected final int index;
-    /** Colonne de la tuile en haut à gauche de la case. */
-    protected final int colonne;
-    /** Ligne de la tuile en haut à gauche de la case. */
-    protected final int ligne;
+    private final Zone zone;
+    private final int index;
+    private final int x;
+    private final int y;
+    private int indexGlobal;
 
     /**
-     * Crée une case.
-     *
      * @param zone zone de la case
-     * @param index position de la case dans sa zone (0 = première case)
-     * @param colonne colonne de la tuile en haut à gauche (fichier parcours.txt)
-     * @param ligne ligne de la tuile en haut à gauche (fichier parcours.txt)
+     * @param index numéro de la case dans sa zone (0 = première)
+     * @param x centre x en pixels
+     * @param y centre y en pixels
      */
-    protected Case(Zone zone, int index, int colonne, int ligne) {
+    protected Case(Zone zone, int index, int x, int y) {
         this.zone = zone;
         this.index = index;
-        this.colonne = colonne;
-        this.ligne = ligne;
+        this.x = x;
+        this.y = y;
     }
 
     /** @return zone de la case */
@@ -63,82 +49,133 @@ public abstract class Case implements Dessinable {
         return zone;
     }
 
-    /** @return position de la case dans sa zone */
+    /** @return numéro dans la zone (colonne index_case de la base) */
     public int getIndex() {
         return index;
     }
 
-    /** @return abscisse en pixels du coin haut-gauche de la case */
-    public int getX() {
-        return colonne * TileMap.TAILLE_TUILE;
-    }
-
-    /** @return ordonnée en pixels du coin haut-gauche de la case */
-    public int getY() {
-        return ligne * TileMap.TAILLE_TUILE;
-    }
-
-    /** @return nom court de la case, par exemple "F3" (Ferme, case 3) */
-    public String getEtiquette() {
-        return zone.name().charAt(0) + String.valueOf(index);
+    /** @return numéro sur tout le parcours (0 = Départ) */
+    public int getIndexGlobal() {
+        return indexGlobal;
     }
 
     /**
-     * Applique l'effet de la case quand un pion s'y arrête.
+     * Fixé par le Plateau au chargement.
      *
-     * @param pion le pion qui vient de s'arrêter sur la case
-     * @param jeu la partie en cours
+     * @param indexGlobal numéro sur tout le parcours
      */
-    public abstract void appliquerEffet(Pion pion, Jeu jeu);
+    void setIndexGlobal(int indexGlobal) {
+        this.indexGlobal = indexGlobal;
+    }
 
-    /** @return nom du fichier de l'icône dans resources/icones (par exemple "pioche.png"), ou null */
-    protected abstract String getNomIcone();
+    /** @return centre x */
+    public int getX() {
+        return x;
+    }
 
-    /** @return couleur du contour, selon la zone */
-    private Color couleurBord() {
-        switch (zone) {
-            case FERME:
-                return BORD_FERME;
-            case ROUTE:
-                return BORD_ROUTE;
-            default:
-                return BORD_CUISINE;
-        }
+    /** @return centre y */
+    public int getY() {
+        return y;
+    }
+
+    /** @return rayon de la case dessinée */
+    public int getRayon() {
+        return RAYON;
+    }
+
+    /** @return nom de l'icône (resources/icones), ou null pour une case sans icône */
+    public abstract String getNomIcone();
+
+    /** @return nom court de la case, par exemple "Pioche" */
+    public abstract String getEtiquette();
+
+    /** @return phrase d'aide affichée quand la souris survole la case */
+    public abstract String getDescription();
+
+    /** @return couleur de l'intérieur de la case */
+    public Color getCouleur() {
+        return zone.getCouleurCase();
+    }
+
+    /** @return couleur de l'anneau autour de la case (blanc pour une case ordinaire) */
+    public Color getCouleurAnneau() {
+        return ANNEAU_BLANC;
     }
 
     /**
-     * Dessine le contour arrondi de la case, son icône au centre et son étiquette.
+     * Effet quand un pion qui avance passe sur la case ou s'y arrête
+     * (par exemple ramasser un ingrédient). Par défaut : rien.
      *
-     * @param contexte contexte graphique
+     * @param pion le pion qui avance
+     * @param jeu la partie
+     */
+    public void traverser(Pion pion, Jeu jeu) {
+        // rien par défaut
+    }
+
+    /**
+     * Effet quand un pion termine son déplacement sur la case (après un lancer de dé).
+     * Par défaut : rien.
+     *
+     * @param pion le pion arrêté sur la case
+     * @param jeu la partie
+     */
+    public void appliquer(Pion pion, Jeu jeu) {
+        // rien par défaut
+    }
+
+    /**
+     * Dessine la case : ombre, anneau, intérieur dégradé, icône.
+     * Le plateau appelle cette méthode une seule fois pour préparer son image.
      */
     @Override
-    public void rendu(Graphics2D contexte) {
-        int x = getX() + MARGE;
-        int y = getY() + MARGE;
-        int cote = TAILLE - 2 * MARGE - 1;
-        contexte.setColor(FOND);
-        contexte.fillRoundRect(x, y, cote, cote, ARRONDI, ARRONDI);
-        Stroke ancienTrait = contexte.getStroke();
-        contexte.setStroke(TRAIT);
-        contexte.setColor(couleurBord());
-        contexte.drawRoundRect(x, y, cote, cote, ARRONDI, ARRONDI);
-        contexte.setStroke(ancienTrait);
-
-        String nomIcone = getNomIcone();
-        if (nomIcone != null) {
-            BufferedImage icone = Images.charger("resources/icones/" + nomIcone);
-            if (icone != null) {
-                int decalage = (TAILLE - TAILLE_ICONE) / 2;
-                contexte.drawImage(icone, getX() + decalage, getY() + decalage, TAILLE_ICONE, TAILLE_ICONE, null);
-            }
+    public void rendu(Graphics2D g) {
+        int r = getRayon();
+        g.setColor(OMBRE);
+        g.fill(new Ellipse2D.Double(x - r + 1, y - r + 4, 2 * r, 2 * r));
+        g.setColor(getCouleurAnneau());
+        g.fill(new Ellipse2D.Double(x - r, y - r, 2 * r, 2 * r));
+        int ri = r - 5;
+        Color c = getCouleur();
+        g.setPaint(new RadialGradientPaint(new Point2D.Double(x - ri * 0.35, y - ri * 0.45), ri * 1.6f,
+                new float[]{0f, 1f}, new Color[]{eclaircir(c, 0.45), c}));
+        g.fill(new Ellipse2D.Double(x - ri, y - ri, 2 * ri, 2 * ri));
+        g.setStroke(new BasicStroke(1.2f));
+        g.setColor(assombrir(getCouleurAnneau(), 0.18));
+        g.draw(new Ellipse2D.Double(x - r + 0.6, y - r + 0.6, 2 * r - 1.2, 2 * r - 1.2));
+        String icone = getNomIcone();
+        if (icone != null) {
+            Images.dessinerIcone(g, icone, x, y, tailleIcone());
         }
-        contexte.setFont(POLICE);
-        contexte.setColor(TEXTE);
-        contexte.drawString(getEtiquette(), getX() + 7, getY() + 15);
+    }
+
+    /** @return taille de l'icône sur cette case */
+    protected int tailleIcone() {
+        return TAILLE_ICONE;
+    }
+
+    /**
+     * @param c couleur
+     * @param part part de blanc ajoutée (0 à 1)
+     * @return couleur plus claire
+     */
+    public static Color eclaircir(Color c, double part) {
+        return new Color((int) (c.getRed() + (255 - c.getRed()) * part), (int) (c.getGreen() + (255 - c.getGreen()) * part),
+                (int) (c.getBlue() + (255 - c.getBlue()) * part), c.getAlpha());
+    }
+
+    /**
+     * @param c couleur
+     * @param part part de noir ajoutée (0 à 1)
+     * @return couleur plus foncée
+     */
+    public static Color assombrir(Color c, double part) {
+        return new Color((int) (c.getRed() * (1 - part)), (int) (c.getGreen() * (1 - part)),
+                (int) (c.getBlue() * (1 - part)), c.getAlpha());
     }
 
     @Override
     public String toString() {
-        return getEtiquette();
+        return getEtiquette() + " (" + zone.name() + " " + index + ")";
     }
 }

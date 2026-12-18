@@ -1,41 +1,46 @@
 /*
  * De la terre à l'assiette — projet INFO2 (SUPMICROTECH-ENSMM)
- * Propriétaire de ce fichier : DevMO (MO-1 à MO-3).
- * Signatures publiques fixées par docs/CONTRAT_CODE.md : ne pas les changer sans DevMO.
+ * Version 2 : jeu de dés.
  */
 package moteur;
 
+import java.awt.Color;
+
 /**
- * Sortie de la Ferme vers la Route (Ferme, index 11).
- * <p>
- * Un pion qui PASSE par la Grange avec ses 4 ingrédients continue sur la Route
- * (c'est géré dans Pion.avancer()). S'il S'ARRÊTE sur la Grange avec ses 4 ingrédients,
- * il sort aussi : il va sur la première case de la Route.
+ * La Grange, dernière case de la Ferme : le fermier y charge son camion.
+ * Juste après, le pion devient un camion sur la Route.
  */
 public class CaseGrange extends Case {
 
+    private static final Color ROUGE = new Color(192, 57, 43);
+
     /**
-     * Crée la case.
-     *
-     * @param zone zone de la case
-     * @param index position dans la zone
-     * @param colonne colonne de la tuile en haut à gauche
-     * @param ligne ligne de la tuile en haut à gauche
+     * @param zone zone (la Ferme)
+     * @param index numéro dans la zone
+     * @param x centre x
+     * @param y centre y
      */
-    public CaseGrange(Zone zone, int index, int colonne, int ligne) {
-        super(zone, index, colonne, ligne);
+    public CaseGrange(Zone zone, int index, int x, int y) {
+        super(zone, index, x, y);
     }
 
     @Override
-    public void appliquerEffet(Pion pion, Jeu jeu) {
-        if (pion.aTousLesIngredients()) {
-            pion.avancer(1);
-            jeu.ajouterAuJournal(pion + " sort de la Ferme par la Grange : en route !");
-        }
+    public String getNomIcone() {
+        return "grange";
     }
 
     @Override
-    protected String getNomIcone() {
-        return "grange.png";
+    public String getEtiquette() {
+        return "Grange";
+    }
+
+    @Override
+    public String getDescription() {
+        return "Grange : tu charges tes ingrédients dans ton camion.";
+    }
+
+    @Override
+    public Color getCouleurAnneau() {
+        return ROUGE;
     }
 }

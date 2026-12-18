@@ -1,34 +1,67 @@
 /*
  * De la terre à l'assiette — projet INFO2 (SUPMICROTECH-ENSMM)
- * Propriétaire de ce fichier : DevMO (MO-1 à MO-3).
- * Signatures publiques fixées par docs/CONTRAT_CODE.md : ne pas les changer sans DevMO.
+ * Version 2 : jeu de dés.
  */
 package moteur;
 
+import java.awt.Color;
+
 /**
- * L'Assiette : dernière case de la Cuisine (fin du plat).
+ * L'Assiette, dernière case du parcours : le premier joueur qui l'atteint gagne.
+ * Il n'est pas nécessaire de tomber pile dessus.
  */
 public class CaseArrivee extends Case {
 
+    private static final Color OR = new Color(242, 182, 50);
+    private static final Color FOND = new Color(255, 246, 214);
+
     /**
-     * Crée la case.
-     *
-     * @param zone zone de la case
-     * @param index position dans la zone
-     * @param colonne colonne de la tuile en haut à gauche
-     * @param ligne ligne de la tuile en haut à gauche
+     * @param zone zone (la Cuisine)
+     * @param index numéro dans la zone
+     * @param x centre x
+     * @param y centre y
      */
-    public CaseArrivee(Zone zone, int index, int colonne, int ligne) {
-        super(zone, index, colonne, ligne);
+    public CaseArrivee(Zone zone, int index, int x, int y) {
+        super(zone, index, x, y);
     }
 
     @Override
-    public void appliquerEffet(Pion pion, Jeu jeu) {
-        jeu.attribuerRang(pion);
+    public int getRayon() {
+        return RAYON + 6;
     }
 
     @Override
-    protected String getNomIcone() {
-        return "assiette.png";
+    protected int tailleIcone() {
+        return 44;
+    }
+
+    @Override
+    public String getNomIcone() {
+        return "arrivee";
+    }
+
+    @Override
+    public String getEtiquette() {
+        return "Assiette";
+    }
+
+    @Override
+    public String getDescription() {
+        return "Assiette : le premier qui arrive ici gagne la partie !";
+    }
+
+    @Override
+    public Color getCouleur() {
+        return FOND;
+    }
+
+    @Override
+    public Color getCouleurAnneau() {
+        return OR;
+    }
+
+    @Override
+    public void traverser(Pion pion, Jeu jeu) {
+        jeu.arriver(pion);
     }
 }

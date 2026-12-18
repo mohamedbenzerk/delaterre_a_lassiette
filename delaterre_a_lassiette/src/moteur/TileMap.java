@@ -1,7 +1,6 @@
 /*
  * De la terre à l'assiette — projet INFO2 (SUPMICROTECH-ENSMM)
- * Propriétaire de ce fichier : DevIG_MONSTER (IG-1 à IG-4).
- * Signatures publiques fixées par docs/CONTRAT_CODE.md : ne pas les changer sans DevMO.
+ * Version 2 : jeu de dés.
  */
 package moteur;
 
@@ -17,15 +16,15 @@ import java.util.List;
 
 /**
  * Le décor du plateau dessiné avec la technique du tile mapping :
- * tileset.png (tuiles de 32 x 32) + carte_plateau.txt (20 lignes de 30 numéros).
+ * tileset.png (tuiles de 40 x 40) + carte_plateau.txt (18 lignes de 32 numéros).
  * <p>
  * Optimisation : le décor ne change jamais, il est donc dessiné une seule fois dans une image
- * au chargement ; rendu() n'affiche ensuite que cette image (1 dessin au lieu de 600 par image).
+ * au chargement ; rendu() n'affiche ensuite que cette image (1 dessin au lieu de 576 par image).
  */
 public final class TileMap implements Dessinable {
 
     /** Taille d'une tuile, en pixels. */
-    public static final int TAILLE_TUILE = 32;
+    public static final int TAILLE_TUILE = 40;
 
     private final int[][] carte;
     private final BufferedImage decor;
@@ -46,12 +45,12 @@ public final class TileMap implements Dessinable {
         this.decor = dessinerDecor(tileset);
     }
 
-    /** @return largeur du décor en pixels (960) */
+    /** @return largeur du décor en pixels (1280) */
     public int getLargeur() {
         return carte[0].length * TAILLE_TUILE;
     }
 
-    /** @return hauteur du décor en pixels (640) */
+    /** @return hauteur du décor en pixels (720) */
     public int getHauteur() {
         return carte.length * TAILLE_TUILE;
     }
@@ -102,7 +101,7 @@ public final class TileMap implements Dessinable {
      */
     private BufferedImage dessinerDecor(BufferedImage tileset) {
         if (tileset.getWidth() % TAILLE_TUILE != 0 || tileset.getHeight() % TAILLE_TUILE != 0) {
-            throw new IllegalStateException("Le tileset doit être composé de tuiles entières de 32 × 32.");
+            throw new IllegalStateException("Le tileset doit être composé de tuiles entières de " + TAILLE_TUILE + " px.");
         }
         int tuilesParLigne = tileset.getWidth() / TAILLE_TUILE;
         int nbTuiles = tuilesParLigne * (tileset.getHeight() / TAILLE_TUILE);

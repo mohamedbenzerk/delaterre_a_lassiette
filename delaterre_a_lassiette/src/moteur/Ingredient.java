@@ -1,7 +1,6 @@
 /*
  * De la terre à l'assiette — projet INFO2 (SUPMICROTECH-ENSMM)
- * Propriétaire de ce fichier : DevMO (MO-1 à MO-3).
- * Signatures publiques fixées par docs/CONTRAT_CODE.md : ne pas les changer sans DevMO.
+ * Version 2 : jeu de dés.
  */
 package moteur;
 
@@ -55,9 +54,9 @@ public class Ingredient {
         return code;
     }
 
-    /** @return chemin de l'icône, par exemple "resources/icones/pomme_de_terre.png" */
-    public String getCheminIcone() {
-        return "resources/icones/" + code.toLowerCase(Locale.ROOT) + ".png";
+    /** @return nom de l'icône, par exemple "pomme_de_terre" */
+    public String getNomIcone() {
+        return code.toLowerCase(Locale.ROOT);
     }
 
     /**

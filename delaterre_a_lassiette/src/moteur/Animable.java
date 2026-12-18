@@ -1,14 +1,13 @@
 /*
  * De la terre à l'assiette — projet INFO2 (SUPMICROTECH-ENSMM)
- * Propriétaire de ce fichier : DevMO (MO-1 à MO-3).
- * Signatures publiques fixées par docs/CONTRAT_CODE.md : ne pas les changer sans DevMO.
+ * Version 2 : jeu de dés.
  */
 package moteur;
 
 /**
- * Objet qui bouge à l'écran (déplacement case par case animé).
+ * Objet animé à l'écran.
  * <p>
- * Implémentée par Pion, Monstre et GestionMonstres.
+ * Implémentée par Pion, De, Monstre, GestionMonstres et Effets.
  * Jeu.miseAJour() appelle miseAJour() sur chaque objet toutes les 40 ms.
  */
 public interface Animable {
