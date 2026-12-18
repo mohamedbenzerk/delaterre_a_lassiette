@@ -1,4 +1,4 @@
-LISTE DES DIAGRAMMES — De la terre à l'assiette
+LISTE DES DIAGRAMMES — De la terre à l'assiette (version 2, 18/12/2026)
 
 Nom du fichier : numéro_TYPE_Sujet_RESPONSABLE.png
 Les diagrammes ont été créés par toute l'équipe. Le responsable est celui qui les présente et les tient à jour si le code change.

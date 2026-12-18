@@ -1,16 +1,16 @@
 @startuml 01_cas_utilisation
 !include style.iuml
-title Diagramme de cas d'utilisation — De la terre à l'assiette
+title Diagramme de cas d'utilisation — De la terre à l'assiette (version 2)
 left to right direction
 
 actor "Joueur" as J
 actor "Hôte\n(joueur qui crée\nla partie)" as H
-actor "Monstre (PNJ)\n<<géré par le jeu>>" as M
+actor "Monstres (PNJ)\n<<gérés par le jeu>>" as M
 actor "Serveur MySQL" as BD <<système>>
-
 H -|> J
 
-rectangle "Jeu « De la terre à l'assiette »" {
+rectangle "De la terre à l’assiette" {
+  usecase "Jouer en local\n(2 à 4 joueurs, 1 PC)" as UC0
   usecase "Se connecter\n(pseudo)" as UC1
   usecase "Créer une partie" as UC2
   usecase "Rejoindre une partie" as UC3
@@ -18,18 +18,19 @@ rectangle "Jeu « De la terre à l'assiette »" {
   usecase "Lancer la partie" as UC5
   usecase "Choisir sa recette" as UC6
   usecase "Jouer son tour" as UC7
-  usecase "Jouer une carte\nMouvement" as UC8
-  usecase "Jouer une carte\nAttaque" as UC9
-  usecase "Jouer une carte\nDéfense" as UC10
-  usecase "Choisir une cible" as UC11
-  usecase "Piocher une carte" as UC12
-  usecase "Récolter un ingrédient" as UC13
-  usecase "Suivre la partie\n(plateau, inventaire, journal)" as UC14
+  usecase "Jouer une carte\n(attaque, défense, bonus)" as UC8
+  usecase "Choisir une cible" as UC9
+  usecase "Lancer les 2 dés" as UC10
+  usecase "Choisir un dé\n(voir la case d'arrivée)" as UC11
+  usecase "Ramasser un ingrédient\n(en passant dessus)" as UC12
+  usecase "Subir l'effet d'une case\n(pioche, raccourci, bouchon…)" as UC13
+  usecase "Lire les règles" as UC14
   usecase "Voir le classement" as UC15
-  usecase "Attaquer un joueur\n(tour du monstre)" as UC16
+  usecase "Lancer le dé des monstres\net attaquer un joueur" as UC16
   usecase "Enregistrer et\nsynchroniser les données" as UC17
 }
 
+J --> UC0
 J --> UC1
 J --> UC3
 J --> UC4
@@ -41,13 +42,12 @@ H --> UC2
 H --> UC5
 M --> UC16
 
-UC7 ..> UC12 : <<include>>
-UC8 ..> UC7 : <<extend>>
-UC9 ..> UC7 : <<extend>>
-UC10 ..> UC7 : <<extend>>
-UC9 ..> UC11 : <<include>>
-UC13 ..> UC8 : <<extend>>\n[arrêt sur une case\ningrédient utile]
-
+UC8 ..> UC7 : <<extend>>\n[avant les dés]
+UC8 ..> UC9 : <<include>>\n[carte attaque]
+UC7 ..> UC10 : <<include>>
+UC7 ..> UC11 : <<include>>
+UC12 ..> UC11 : <<extend>>\n[ingrédient de la recette\nsur le chemin]
+UC13 ..> UC11 : <<extend>>\n[arrêt sur une case spéciale]
 UC17 --> BD
 UC7 ..> UC17 : <<include>>
 UC16 ..> UC17 : <<include>>
@@ -55,8 +55,9 @@ UC2 ..> UC17 : <<include>>
 UC3 ..> UC17 : <<include>>
 
 note right of UC16
-  Après chaque tour complet,
-  1 chance sur 2.
+  Après chaque tour complet.
+  Faces : calme, calme, Sanglier,
+  Tempête, Rat, cible.
   Calculé par le poste de l'hôte.
 end note
 @enduml

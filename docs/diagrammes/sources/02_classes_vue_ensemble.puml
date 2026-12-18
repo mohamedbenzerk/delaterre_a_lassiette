@@ -1,6 +1,6 @@
 @startuml 02_classes_vue_ensemble
 !include style.iuml
-title Diagramme de classes — Vue d'ensemble (3 packages NetBeans)
+title Diagramme de classes — Vue d'ensemble (3 packages NetBeans, version 2)
 skinparam packageStyle folder
 hide empty members
 hide circle
@@ -8,12 +8,19 @@ allowmixing
 
 package "ig  (interface graphique)" as ig #EAF3FB {
   class FenetreDeJeu
+  abstract class Ecran
+  class EcranAccueil
+  class EcranRegles
   class EcranConnexion
   class EcranSalleAttente
   class EcranChoixRecette
-  class PanneauPlateau
-  class PanneauHUD
+  class EcranJeu
   class EcranClassement
+  abstract class Composant
+  class Bouton
+  class ChampTexte
+  class Theme
+  class DessinCarte
 }
 
 package "moteur  (règles du jeu)" as moteur #F1F8EE {
@@ -24,10 +31,12 @@ package "moteur  (règles du jeu)" as moteur #F1F8EE {
   class TileMap
   abstract class Case
   class Pion
+  abstract class De
   abstract class Carte
   class Pioche
   abstract class Monstre
   class GestionMonstres
+  class Effets
   class Recette
   class Ingredient
 }
@@ -43,42 +52,53 @@ package "sql  (accès à la base)" as sql #FBF4E6 {
   class ActionSQL
 }
 
-database "Serveur MySQL\n(delaterre_assiette)" as BD
+database "Serveur MySQL\n(nemrod)" as BD
 
-FenetreDeJeu *-- EcranConnexion
-FenetreDeJeu *-- EcranSalleAttente
-FenetreDeJeu *-- EcranChoixRecette
-FenetreDeJeu *-- PanneauPlateau
-FenetreDeJeu *-- PanneauHUD
-FenetreDeJeu *-- EcranClassement
-FenetreDeJeu --> Jeu : pilote\n(Timer 40 ms)
+FenetreDeJeu *-- "7" Ecran
+Ecran <|-- EcranAccueil
+Ecran <|-- EcranRegles
+Ecran <|-- EcranConnexion
+Ecran <|-- EcranSalleAttente
+Ecran <|-- EcranChoixRecette
+Ecran <|-- EcranJeu
+Ecran <|-- EcranClassement
+Ecran *-- "0..*" Composant
+Composant <|-- Bouton
+Composant <|-- ChampTexte
+EcranJeu --> Jeu : miseAJour() / rendu()\n(Timer 40 ms)
+EcranJeu ..> DessinCarte
 
 Jeu *-- Plateau
 Plateau *-- TileMap
-Plateau *-- "36" Case
-Jeu *-- "4" Pion
+Plateau *-- "42" Case
+Jeu *-- "2..4" Pion
+Jeu *-- "3" De : 2 dés joueurs\n+ dé des monstres
 Jeu *-- GestionMonstres
-GestionMonstres *-- "1..3" Monstre
+GestionMonstres *-- "3" Monstre
 Jeu *-- Pioche
+Jeu *-- Effets
 Pioche ..> Carte : crée
 Pion o-- "0..3" Carte : main
 Pion --> "0..1" Recette
 Recette o-- "4" Ingredient
+
 Dessinable <|.. Case
 Dessinable <|.. Pion
+Dessinable <|.. De
 Dessinable <|.. Monstre
 Animable <|.. Pion
+Animable <|.. De
 Animable <|.. Monstre
 
 Jeu ..> PartieSQL
 Jeu ..> PionSQL
+Jeu ..> CarteSQL
 Jeu ..> ActionSQL
 Jeu ..> MonstreSQL
 EcranConnexion ..> JoueurSQL
 EcranSalleAttente ..> PartieSQL
 EcranChoixRecette ..> RecetteSQL
-Pioche ..> CarteSQL
-
+EcranClassement ..> JoueurSQL
 JoueurSQL ..> ConnexionBD
 PartieSQL ..> ConnexionBD
 PionSQL ..> ConnexionBD
@@ -90,16 +110,16 @@ ConnexionBD --> BD : JDBC
 
 note bottom of ig
   Affiche et récupère les clics.
-  Ne contient aucune règle du jeu.
+  Tout est dessiné dans un repère
+  1280 x 720, mis à l'échelle de l'écran.
 end note
 note bottom of moteur
-  Contient toutes les règles.
-  Ne connaît pas Swing (sauf Graphics2D
-  pour dessiner, comme dans le cours).
+  Contient toutes les règles et dessine
+  le plateau avec Graphics2D (cours).
+  Ne connaît pas Swing.
 end note
 note bottom of sql
   Seul package qui parle à la base.
-  Une classe ...SQL par table
-  (modèle JoueurSQL du prof).
+  Une classe ...SQL par table.
 end note
 @enduml

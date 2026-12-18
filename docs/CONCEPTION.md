@@ -1,17 +1,34 @@
-# De la terre à l'assiette — Conception du jeu
+# De la terre à l'assiette — Conception du jeu (version 2 : jeu de dés)
 
-Ce document fixe les règles précises utilisées pour tous les diagrammes et pour le tile mapping.
-Si l'équipe change une règle, il faut mettre à jour les diagrammes concernés.
+Ce document fixe les règles utilisées par le code, les diagrammes et le plateau.
+Si l'équipe change une règle, il faut mettre à jour les diagrammes concernés et `CONTRAT_CODE.md`.
 
-## 1. Règles retenues
+## 0. Pourquoi une version 2 (refonte du 18/12/2026)
+
+La version 1 (cartes « Avance » seulement) était jugée peu jouable : aucune vraie décision, des parties trop longues
+et un plateau difficile à lire (trois morceaux séparés). La version 2 garde le thème, les 3 zones, les recettes,
+les monstres et la base de données, et change le cœur du jeu :
+
+| Version 1 | Version 2 |
+|---|---|
+| On avance avec des cartes « Avance 1 à 4 » | On lance **2 dés** et on **choisit** lequel utiliser |
+| Plateau en 3 morceaux, boucle de la Ferme | **Un seul chemin** continu Ferme → Route → Cuisine |
+| La partie finit quand 3 joueurs sont arrivés (souvent plus de 40 tours) | Le **premier** à l'Assiette gagne (environ 9 tours) |
+| Un seul monstre utilisé (Sanglier, 1 chance sur 2) | **Dé des monstres** : Sanglier, Tempête et Rat |
+| Interface en Swing classique | Interface entièrement dessinée : animations, sons, effets |
+
+Sources consultées pour la conception (vérifiées) : le cours du prof (*Comment réaliser un jeu vidéo 2D avec Java et Swing*),
+*Game Programming Patterns* (R. Nystrom : boucle de jeu, machine à états), easings.net (formules d'animation de R. Penner),
+la conférence *Juice it or lose it* (M. Jonasson et P. Purho, retours visuels et sonores), et des articles de conception
+de jeux de plateau sur le « lancer et avancer » (donner un choix au joueur : choisir entre deux dés).
+
+## 1. Règles
 
 ### Déroulement général
-1. **Connexion** : le joueur entre son pseudo.
-2. **Salle d'attente** : il crée une partie (il devient l'**hôte**) ou rejoint une partie en attente. Chaque joueur reçoit une couleur (bleu, rouge, vert, jaune) et clique sur « Prêt ».
-3. **Lancement** : quand les 4 joueurs sont prêts, l'hôte lance la partie.
-4. **Choix de la recette** : chaque joueur choisit un plat. Chaque plat demande 4 ingrédients.
-5. **Jeu tour par tour** dans 3 zones : Ferme → Route → Cuisine.
-6. **Fin** : la partie s'arrête quand 3 joueurs ont atteint l'Assiette. Le classement s'affiche et les scores sont enregistrés.
+1. **Partie locale** : 2 à 4 joueurs sur le même PC (recettes données automatiquement).
+2. **Partie en réseau** : connexion avec un pseudo → salle d'attente (créer ou rejoindre une partie, « Je suis prêt ») →
+   l'hôte lance → chacun choisit sa recette → la partie commence.
+3. **Fin** : dès qu'un joueur atteint l'Assiette, il gagne. Les autres sont classés selon leur avance.
 
 ### Les recettes (4 plats, même difficulté)
 | Plat | Ingrédients |
@@ -21,69 +38,102 @@ Si l'équipe change une règle, il faut mettre à jour les diagrammes concernés
 | Burger | Bœuf, Blé, Tomate, Oignon |
 | Poulet aux légumes | Poulet, Pomme de terre, Courgette, Tomate |
 
-### Le plateau (3 zones)
-- **Ferme** : une **boucle de 16 cases** (comme au Parcheesi). Le pion tourne dans la boucle jusqu'à avoir ses 4 ingrédients.
-  - Case **Départ** : point de départ de tous les pions.
-  - Cases **Ingrédient** : si le pion **s'arrête** dessus et que sa recette en a besoin, l'ingrédient est ajouté à son inventaire.
-  - Cases **Pioche** : le joueur pioche une carte en plus.
-  - Case **Grange** : quand le pion passe par la Grange avec ses 4 ingrédients, il sort de la boucle et part sur la Route.
-- **Route** : **11 cases** en ligne. Le pion est un camion.
-  - Cases **Événement** : Bouchon (recule de 1), Raccourci (avance de 2), Station-service (pioche une carte).
-- **Cuisine** : **9 cases** en ligne : Entrée, Laver, Couper, Cuire, Dresser… jusqu'à l'**Assiette**.
-  - Dès que le pion atteint l'Assiette, le plat est terminé et le joueur reçoit son rang.
+### Le plateau : un chemin de 42 cases
+- **Ferme** (17 cases) : Départ, les 9 ingrédients, 2 Pioches, 1 Boue, 1 Raccourci, 2 cases simples et la **Grange** (dernière case).
+  Le joueur **ramasse les ingrédients de sa recette en passant dessus** (pas besoin de s'arrêter). Son pion est un fermier.
+- **Route** (13 cases) : le pion devient un **camion**. 2 Bouchons, 1 Pioche, 1 Station, 1 Raccourci, 1 Flaque (Boue).
+- **Cuisine** (12 cases) : le pion devient un **chef**. Étapes Laver, Couper, Cuire, Dresser (décor), 1 Pioche,
+  1 Sol mouillé (Boue), 1 Coup de feu (Station), puis l'**Assiette** (arrivée). Pas besoin de tomber pile dessus.
+
+### Les cases spéciales (effet seulement si on s'arrête dessus, et les effets ne s'enchaînent pas)
+| Case | Effet |
+|---|---|
+| Pioche | +1 carte (si la main n'est pas pleine) |
+| Raccourci | avance encore de 3 cases |
+| Station / Coup de feu | le joueur rejoue tout de suite |
+| Bouchon | le joueur passe son prochain tour |
+| Boue / Flaque / Sol mouillé | le joueur recule de 2 cases |
 
 ### Un tour de joueur
-1. Le joueur a toujours **3 cartes** en main.
-2. À son tour, il **joue 1 carte** (et choisit une cible si c'est une attaque).
-3. L'effet s'applique (le pion avance, l'adversaire recule…), puis l'effet de la case d'arrivée.
-4. Il **pioche 1 carte** pour revenir à 3.
-5. C'est au joueur suivant. Un joueur bloqué (Panne, Tempête) passe son tour.
+1. Le joueur peut **jouer 1 carte** (et choisir une cible si c'est une attaque).
+2. Il **lance les 2 dés** (bouton ou touche Espace).
+3. Il **choisit un dé** : en survolant un dé, le chemin et la case d'arrivée s'allument. Un **double** donne 1 carte.
+4. Le pion avance case par case (ingrédients ramassés au passage), puis l'effet de la case d'arrivée s'applique.
+5. Joueur suivant (un joueur bloqué passe son tour). Après le dernier joueur : **tour des monstres**.
 
-### Les cartes
-| Famille | Carte | Effet |
-|---|---|---|
-| Mouvement | Avance 1, 2, 3, 4 | Le pion avance du nombre de cases |
-| Attaque | Sécheresse | La cible recule de 2 cases |
-| Attaque | Panne | La cible passe son prochain tour |
-| Attaque | Vol | La cible perd 1 ingrédient (seulement si elle est dans la Ferme) |
-| Attaque | Appât | Au prochain tour du monstre, il va chez la cible |
-| Défense | Bouclier | Annule la prochaine carte d'attaque reçue |
-| Défense | Épouvantail | Protège du monstre pendant 2 tours |
+### Les cartes (2 au départ, 3 au plus en main, 24 dans la pioche)
+| Famille | Carte | Nb | Effet |
+|---|---|---|---|
+| Attaque (rouge) | Sécheresse | 4 | La cible recule de 3 cases |
+| Attaque | Panne | 3 | La cible passe son prochain tour |
+| Attaque | Vol | 3 | Prends une carte au hasard à la cible |
+| Attaque | Appât | 2 | Au prochain tour des monstres, le monstre de sa zone l'attaque (sans dé) |
+| Défense (bleu) | Bouclier | 4 | Arrête la prochaine attaque (carte ou monstre) |
+| Défense | Épouvantail | 3 | Les monstres ignorent le joueur pendant 2 tours |
+| Bonus (jaune) | Turbo | 5 | +2 cases au dé choisi ce tour-ci |
 
-### Les monstres (PNJ)
-- Il y a **un monstre par zone** : **Sanglier** (Ferme), **Tempête** (Route), **Rat** (Cuisine).
-- Après chaque **tour complet** (les 4 joueurs ont joué), c'est le **tour du monstre** :
-  1. Le jeu tire au sort : **1 chance sur 2** que le monstre agisse.
-  2. Il choisit une cible **au hasard**, mais le **joueur en tête compte 2 fois** dans le tirage. Si une carte Appât a été jouée, la cible est imposée.
-  3. Le monstre **de la zone de la cible** se déplace jusqu'à elle (collision), fait son effet, puis revient à sa place.
-- Effets : Sanglier = vole 1 ingrédient (sinon recule de 2) ; Tempête = bloque 1 tour ; Rat = recule de 2 cases.
-- C'est l'ordinateur de l'**hôte** qui calcule le tour du monstre, pour éviter que les 4 postes le fassent en même temps.
+### Les monstres
+- Un monstre par zone : **Sanglier** (Ferme, −2 cases), **Tempête** (Route, −3), **Rat** (Cuisine, −2).
+- Après chaque tour complet, l'**hôte** lance le **dé des monstres** : 1-2 calme, 3 Sanglier, 4 Tempête, 5 Rat, 6 cible.
+- Le monstre désigné attaque le **joueur le plus avancé de sa zone** (s'il y en a un). La face « cible » envoie le monstre
+  de la zone du **premier de la course** (cela aide les joueurs en retard).
+- Un joueur arrivé ou protégé par un Épouvantail est ignoré. Le Bouclier arrête l'attaque.
+- Le monstre court jusqu'à la cible (collision), frappe (secousse de l'écran), puis rentre à son repaire.
 
-### Le multijoueur
-- Les 4 postes partagent la **même base MySQL**.
-- La table `PARTIE` indique **à qui c'est le tour** (`ordre_courant`).
-- Chaque action est écrite dans la table `ACTION` (le journal). Toutes les 0,5 s, chaque poste lit les nouvelles actions et anime les pions.
+### Les points
+1er 100 points, 2e 70, 3e 40, 4e 10. En réseau, la table `JOUEUR` compte les parties jouées et les victoires.
 
-## 2. Liste des diagrammes
+## 2. Architecture
 
-| N° | Fichier | Ce qu'il montre | Utile pour |
+- **moteur** : les règles et l'affichage du plateau (modèle du cours : `miseAJour()` puis `rendu()` toutes les 40 ms).
+  - Machine à états du tour dans `Jeu` : `ATTENTE → LANCER → CHOIX → DEPLACEMENT → (joueur suivant | MONSTRES) → FIN`.
+  - Héritage et polymorphisme : `Case` (11 sortes), `Carte` (7 sortes, méthode patron dans `CarteAttaque`),
+    `De` (`DeJoueur`, `DeMonstre`), `Monstre` (`Sanglier`, `Tempete`, `Rat`). Interfaces `Dessinable` et `Animable`.
+  - Animations calculées avec le temps réel (`Horloge`) et des fonctions d'interpolation (`Easing`) ;
+    effets visuels dans `Effets` (poussière, étincelles, confettis, textes qui montent, secousse).
+  - Le pion avance avec une file d'étapes (sauts) : ce qui se passe dans le jeu (ingrédient ramassé…) arrive
+    au moment où on le voit à l'écran.
+- **ig** : une seule fenêtre (`FenetreDeJeu`, Timer de 40 ms) qui affiche des écrans (`Ecran`) dessinés dans un repère
+  1280 x 720 puis mis à l'échelle de l'écran. Boutons et champs de texte dessinés par le jeu (`Bouton`, `ChampTexte`).
+- **sql** : inchangé (JDBC, `bd.properties`). Voir `CONTRAT_CODE.md` section 8 pour les échanges entre postes.
+
+## 3. Le plateau (tile mapping)
+
+| Fichier | Contenu |
+|---|---|
+| `tilemap/tileset.png` | Tuiles de 40 x 40 px, sans doublon (506 tuiles, 20 par ligne) |
+| `tilemap/carte_plateau.txt` | 18 lignes x 32 numéros de tuiles = décor de 1280 x 720 px |
+| `tilemap/parcours.txt` | Les 42 cases (zone, index, x, y, type, paramètre) + repaires des 3 monstres |
+
+- Le décor est dessiné une seule fois au chargement avec la technique du cours :
+  tuile `n` = `tileset.getSubimage((n % 20) * 40, (n / 20) * 40, 40, 40)`.
+- L'herbe utilise 4 tuiles qui se raccordent : elles sont réutilisées partout où il n'y a que de l'herbe.
+- Les cases sont dessinées par le jeu (classe `Case`, polymorphisme), puis gardées dans la même image.
+- Ordre de dessin : décor → cases → chemin prévu → monstres → pions → effets → interface → dés.
+- Le décor est fabriqué par le script `outils/generer_plateau.py` (Python : chemin en courbe, champs, rivière, pont, grange, cuisine).
+
+## 4. Diagrammes
+
+| N° | Fichier | Ce qu'il montre | Responsable |
 |---|---|---|---|
 | 01 | `01_cas_utilisation` | Ce que chaque acteur peut faire | PO |
-| 02 | `02_classes_vue_ensemble` | Les 3 packages `ig`, `moteur`, `sql` et leurs liens | Scrum Master |
-| 03 | `03_classes_moteur` | Les classes du moteur, avec l'héritage Case / Carte / Monstre | Scrum Master, devs |
-| 04 | `04_classes_ig_sql` | Les écrans (ig) et l'accès à la base (sql) | Scrum Master, devs |
-| 05 | `05_sequence_salle_attente` | Connexion, création ou entrée dans une partie, lancement | Dev interfaces |
-| 06 | `06_sequence_tour_joueur` | Un tour de joueur et la mise à jour des 4 postes | Dev avatar |
-| 07 | `07_sequence_tour_monstre` | Le tour du monstre | Dev monstres |
+| 02 | `02_classes_vue_ensemble` | Les 3 packages et leurs liens | SM |
+| 03 | `03_classes_moteur` | Les classes du moteur (héritage Case / Carte / De / Monstre) | DevMO |
+| 04 | `04_classes_ig_sql` | Les écrans (ig) et l'accès à la base (sql) | DevIG_MONSTER, DevBDD |
+| 05 | `05_sequence_salle_attente` | Connexion, partie, lancement | DevBDD |
+| 06 | `06_sequence_tour_joueur` | Un tour de joueur (carte, dés, choix, déplacement) et les autres postes | DevMO |
+| 07 | `07_sequence_tour_monstre` | Le tour des monstres (dé des monstres, attaque) | DevIG_MONSTER |
 | 08 | `08_activite_partie` | Le déroulement complet d'une partie | PO |
-| 09 | `09_activite_tour` | Le détail d'un tour de joueur | Devs |
-| 10 | `10_etats_partie` | Les états de la partie | Scrum Master |
-| 11 | `11_etats_pion` | Les états d'un pion | Dev avatar |
-| 12 | `12_deploiement` | Les 4 PC clients et le serveur MySQL | Scrum Master |
-| 13 | `13_MCD` | Modèle conceptuel de la base (Merise) | Scrum Master |
-| 14 | `14_MLD` | Modèle logique : les tables, clés primaires et étrangères | Scrum Master |
+| 09 | `09_activite_tour` | Le détail d'un tour de joueur | DevMO |
+| 10 | `10_etats_partie` | Les états de la partie et les phases du tour | SM |
+| 11 | `11_etats_pion` | Les états d'un pion | DevMO |
+| 12 | `12_deploiement` | Les PC clients et le serveur MySQL | SM |
+| 13 | `13_MCD` | Modèle conceptuel de la base | DevBDD |
+| 14 | `14_MLD` | Modèle logique (tables) | DevBDD |
 
-### MLD en écriture du cours (clé primaire en gras, # = clé étrangère)
+Les sources (PlantUML et Graphviz) sont dans `diagrammes/sources`.
+
+### MLD (inchangé ; clé primaire en gras, # = clé étrangère)
 - JOUEUR (**id_joueur**, pseudo, nb_parties, nb_victoires)
 - PARTIE (**id_partie**, nom, etat, ordre_courant, num_tour, date_creation)
 - PION (**id_pion**, couleur, ordre, pret, zone, index_case, tours_bloques, protege_carte, tours_epouvantail, cible_appat, rang, score, #id_joueur, #id_partie, #id_recette)
@@ -96,44 +146,6 @@ Si l'équipe change une règle, il faut mettre à jour les diagrammes concernés
 - MONSTRE (**id_monstre**, type, zone, index_case, #id_partie)
 - ACTION (**id_action**, num_tour, type, texte, date_action, #id_partie, #id_pion_auteur, #id_monstre, #id_carte, #id_pion_cible)
 
-Les images sont dans `diagrammes/images`. Les sources (PlantUML et Graphviz) sont dans `diagrammes/sources` : on peut les modifier puis régénérer les images sur https://www.plantuml.com/plantuml ou avec l'extension PlantUML de NetBeans/VS Code.
+## 5. Ressources
 
-## 3. Le tile mapping (dossier `tilemap`)
-
-| Fichier | Contenu |
-|---|---|
-| `tileset.png` | 8 × 4 tuiles de 32 × 32 px : herbe, arbres, champs, eau, chemin, clôtures, route, carrelage, murs, grange, cuisinière… |
-| `carte_plateau.txt` | La carte : 20 lignes × 30 numéros (un numéro = une tuile du tileset). Plateau de 960 × 640 px. |
-| `parcours.txt` | Les 36 cases dans l'ordre (zone, index, colonne, ligne, type, paramètre) + la place de repos des 3 monstres. |
-| `icones.png` | Icônes 32 px des cases : ingrédients, pioche, départ, grange, événements, étapes de cuisine, assiette. |
-| `pions.png` | 4 pions (bleu, rouge, vert, jaune) + 4 camions, 24 × 24 px. |
-| `monstres.png` | Sanglier, Tempête, Rat, 48 × 48 px. |
-| `apercu_plateau.png` | Aperçu du plateau complet (pour les diapos). |
-| `generer_tilemap.py` | Le script qui fabrique tous ces fichiers (à relancer si on change la carte). |
-
-**Comment lire les numéros :** la tuile n° `n` se trouve dans `tileset.png` à la colonne `n % 8` et à la ligne `n / 8`.
-On la récupère avec `tileset.getSubimage((n % 8) * 32, (n / 8) * 32, 32, 32)`, comme dans le cours.
-
-**Une case du parcours = 2 × 2 tuiles (64 × 64 px).** Dans une case, il y a la place pour 4 pions (un par quart).
-
-**Ordre de dessin (comme dans le cours) :** décor (tuiles) → cases et icônes → monstres → pions → textes.
-
-**Taille de la fenêtre conseillée :** 960 × 640 px pour le plateau + environ 320 px à droite pour le panneau du joueur (recette, cartes, journal).
-
-Numéros des tuiles :
-0 HERBE · 1 HERBE_FLEURS · 2 BUISSON · 3 ARBRE · 4 TERRE_LABOUREE · 5 CHAMP_LEGUMES · 6 CHAMP_BLE · 7 EAU · 8 CHEMIN_TERRE · 9 CLOTURE_H · 10 CLOTURE_V · 11 PAILLE · 12 ASPHALTE · 13 ASPHALTE_LIGNE_H · 14 ASPHALTE_LIGNE_V · 15 GRAVIER · 16 CARRELAGE · 17 MUR_CUISINE · 18 PLAN_TRAVAIL · 19 TOIT_GRANGE · 20 MUR_GRANGE · 21 PORTE_GRANGE · 22 DALLE_CUISINE · 23 CUISINIERE · 24 EVIER · 25 ROCHER · 26 BERGE_HAUT · 27 FLEUR_JAUNE · 28 à 31 libres.
-
-Les icônes et les monstres viennent de la police Noto Color Emoji (licence libre Apache 2.0).
-
-## 4. Les ressources graphiques (dossier `resources`, à placer dans `src/`)
-Dossier prêt à copier dans NetBeans : tile mapping (`tilemap/`), fond du plateau (`fond/`), icônes (`icones/`),
-10 cartes à jouer + dos de carte (`cartes/`), 4 fiches recettes (`recettes/`), pions, camions et monstres (`sprites/`).
-Voir `resources/LISEZMOI.md`. Aperçu de tout : `planche_ressources.png`.
-Nombre de cartes dans la pioche : Avance 1 ×6, Avance 2 ×6, Avance 3 ×5, Avance 4 ×4, Sécheresse ×3, Panne ×3, Vol ×2, Appât ×2, Bouclier ×3, Épouvantail ×2 (36 cartes).
-
-## 5. Corrections du 11/11/2026 (après lecture de AIDE_DU_PROF)
-- **Interfaces Java ajoutées** (le cours exige « héritage, interface, polymorphisme ») : `Dessinable` (rendu) implémentée par Plateau, Case, Pion, Monstre ; `Animable` (miseAJour, estEnMouvement) implémentée par Pion et Monstre.
-- **Classes du package sql renommées** comme le modèle du prof (`JoueurSQL`) : JoueurSQL, PartieSQL, PionSQL, CarteSQL, RecetteSQL, MonstreSQL, ActionSQL + ConnexionBD (une seule connexion).
-- **Identifiants de la base** dans un fichier `bd.properties` non envoyé sur GitHub (le dépôt est public).
-- **Images** dans `src/resources` (comme l'exemple du prof), chargées avec `getClassLoader().getResource("resources/…")`.
-- Serveur de base de données : `nemrod.ens2m.fr` (MySQL/MariaDB) ; nom de la base à demander à l'encadrant.
+Voir `RESSOURCES_GRAPHIQUES.md` et `src/resources/LICENCES.txt` (icônes Noto Emoji, polices Fredoka et Nunito, sons fabriqués pour le projet).

@@ -131,6 +131,6 @@ note right of MAIN
   Clé primaire = (id_pion, emplacement)
   et non (id_pion, id_carte) :
   un joueur peut avoir deux fois
-  la même carte (ex. 2 × « Avance 2 »).
+  la même carte (ex. 2 × « Turbo »).
 end note
 @enduml

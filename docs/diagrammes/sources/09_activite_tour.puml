@@ -1,57 +1,63 @@
 @startuml 09_activite_tour
 !include style.iuml
-title Diagramme d'activité — Un tour de joueur
+title Diagramme d'activité — Un tour de joueur (version 2)
 
 start
-if (Le pion est bloqué ?\n(Panne ou Tempête)) then (oui)
+if (Le pion est bloqué ?\n(Panne ou Bouchon)) then (oui)
   :toursBloques = toursBloques - 1;
-  :Écrire « X passe son tour » dans le journal;
+  :« X passe son tour » (journal et bulle);
   :Passer au joueur suivant;
   stop
 else (non)
 endif
-
-:Afficher les 3 cartes de la main;
-:Le joueur clique sur une carte;
-
-switch (Famille de la carte ?)
-case (Mouvement)
-  :Le pion avance de 1 à 4 cases;
-  switch (Case d'arrivée ?)
-  case (Ingrédient)
-    if (La recette en a besoin\net il ne l'a pas encore ?) then (oui)
-      :Ajouter l'ingrédient\nà l'inventaire;
+:Bannière « À toi de jouer ! »;
+if (Jouer une carte ?\n(une seule par tour)) then (oui)
+  switch (Famille de la carte ?)
+  case (Attaque)
+    :Choisir un adversaire\n(fiche ou pion);
+    if (L'adversaire a un Bouclier ?) then (oui)
+      :Le Bouclier s'use,\nl'attaque est annulée;
     else (non)
+      :Sécheresse (recule de 3), Panne (passe 1 tour),\nVol (prend une carte), Appât (attire un monstre);
     endif
-  case (Pioche ou\nStation-service)
-    :Piocher 1 carte en plus;
-  case (Grange)
-    if (4 ingrédients réunis ?) then (oui)
-      :Sortir de la Ferme,\nle pion devient un camion\n(zone Route);
-    else (non)
-      :Continuer à tourner\ndans la boucle de la Ferme;
-    endif
-  case (Événement)
-    :Bouchon : recule de 1\nou Raccourci : avance de 2;
-  case (Assiette)
-    :Plat terminé,\nle joueur reçoit son rang;
-  case (Autre)
-    :Rien de spécial;
+  case (Défense)
+    :Bouclier (prochaine attaque)\nou Épouvantail (monstres, 2 tours);
+  case (Bonus)
+    :Turbo : +2 au dé choisi;
   endswitch
-case (Attaque)
-  :Choisir un adversaire;
-  if (L'adversaire a un Bouclier ?) then (oui)
-    :Le Bouclier est utilisé,\nl'attaque est annulée;
+else (non)
+endif
+:Lancer les 2 dés (animation);
+if (Double ?) then (oui)
+  :+1 carte (si la main n'est pas pleine);
+else (non)
+endif
+:Survoler un dé : le chemin\net la case d'arrivée s'allument;
+:Choisir un dé;
+repeat
+  :Sauter sur la case suivante;
+  if (Ingrédient de la recette\npas encore ramassé ?) then (oui)
+    :Ramasser l'ingrédient;
   else (non)
-    :Appliquer l'effet :\nSécheresse (recule de 2), Panne (passe 1 tour),\nVol (perd 1 ingrédient), Appât (monstre envoyé);
   endif
-case (Défense)
-  :Activer la protection :\nBouclier (prochaine attaque)\nou Épouvantail (monstre, 2 tours);
+repeat while (Case d'arrivée atteinte ?) is (non) not (oui)
+switch (Case d'arrivée ?)
+case (Pioche)
+  :+1 carte;
+case (Raccourci)
+  :Avancer encore de 3 cases;
+case (Station)
+  :Rejouer tout de suite;
+case (Bouchon)
+  :Passer le prochain tour;
+case (Boue)
+  :Reculer de 2 cases;
+case (Assiette)
+  :Victoire : la partie se termine;
+case (Autre)
+  :Rien de spécial;
 endswitch
-
-:Retirer la carte jouée de la main;
-:Piocher 1 carte (retour à 3 cartes);
-:Enregistrer pions, main, inventaire\net l'action dans la base;
-:Passer au joueur suivant;
+:Enregistrer pions, main, inventaire\net les actions dans la base;
+:Joueur suivant\n(ou tour des monstres après le dernier);
 stop
 @enduml

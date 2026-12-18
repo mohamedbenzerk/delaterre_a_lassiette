@@ -38,7 +38,7 @@ H -> IG : clique « Prêt »
 IG -> SQL : setPret(idPion)
 SQL -> BD : UPDATE PION SET pret = 1
 
-alt 4 joueurs présents et tous prêts
+alt 2 à 4 joueurs présents et tous prêts
   H -> IG : clique « Lancer la partie »
   IG -> SQL : setEtat(idPartie, 'CHOIX_RECETTE')
   SQL -> BD : UPDATE PARTIE SET etat = 'CHOIX_RECETTE'

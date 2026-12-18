@@ -1,37 +1,33 @@
 @startuml 11_etats_pion
 !include style.iuml
-title Diagramme d'états — Un pion (colonne PION.zone + inventaire)
+title Diagramme d'états — Un pion (PION.zone et ses protections)
 hide empty description
 
 [*] --> EnAttente : le joueur rejoint la partie
 state EnAttente : salle d'attente,\nchoix de la recette
-
 EnAttente --> Ferme : la partie démarre\n(case Départ)
 
-state Ferme {
-  [*] --> Recolte
-  state Recolte : moins de 4 ingrédients\ntourne dans la boucle
-  state Complet : 4 ingrédients réunis
-  Recolte --> Recolte : s'arrête sur un ingrédient utile\n[moins de 4]
-  Recolte --> Complet : récolte le 4e ingrédient
-  Complet --> Recolte : Sanglier ou carte Vol\n(perd 1 ingrédient)
-}
-
+state Ferme : le pion est un fermier\nil ramasse sa recette en passant
 state Route : le pion est un camion
-state Cuisine : étapes : laver, couper,\ncuire, dresser
-state Fini : rang = 1, 2 ou 3\n(ou 4 si dernier)
+state Cuisine : le pion est un chef
+state Gagnant : rang = 1 (100 points)
+state Classe : rang 2 à 4\nselon l'avance
 
-Ferme --> Route : passe par la Grange\n[état Complet]
-Route --> Cuisine : arrive à l'entrée\nde la Cuisine
-Cuisine --> Fini : atteint l'Assiette
-Fini --> [*]
+Ferme --> Route : dépasse la Grange
+Route --> Cuisine : entre dans la cuisine
+Route --> Ferme : recule (Sécheresse, Tempête…)
+Cuisine --> Route : recule
+Cuisine --> Gagnant : atteint l'Assiette
+Ferme --> Classe : un autre joueur gagne
+Route --> Classe : un autre joueur gagne
+Cuisine --> Classe : un autre joueur gagne
+Gagnant --> [*]
+Classe --> [*]
 
-note right of Route
-  Dans toutes les zones, le pion peut être
-  « bloqué » (toursBloques > 0) par la carte
-  Panne ou par la Tempête : il passe alors
-  son tour, sans changer de zone.
-  Les cartes Sécheresse / Bouchon / Rat
-  le font reculer dans sa zone.
-end note
+state "États en plus (dans toutes les zones)" as Protections {
+  state Bloque : toursBloques > 0\n(Panne, Bouchon) : passe son tour
+  state Protege : protegeCarte\n(Bouclier) : arrête 1 attaque
+  state Epouvante : toursEpouvantail > 0\n: ignoré par les monstres
+  state Appate : cibleAppat\n: attaqué au prochain tour des monstres
+}
 @enduml

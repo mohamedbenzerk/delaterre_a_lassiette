@@ -433,3 +433,42 @@ Réunions fixes (animées par le SM) : planning Sprint 1 le 17/11, review + rét
 - [ ] Rapport individuel : une story en détail (diagramme d'activité, tests), explication, autres stories
 
 **Fini quand** : Chaque développeur a déposé ses diapos et son rapport.
+
+## 6. Sprint 3 — Refonte « jeu de dés » (version 2)
+
+**Pourquoi** : à la fin du Sprint 2 (18/12), l'équipe a jugé la version 1 peu jouable et peu lisible (pas de vraie décision,
+parties trop longues, plateau en trois morceaux). Avec l'accord de toute l'équipe (18/12), le cœur du jeu est refait autour de 2 dés
+au choix, en gardant le thème, les zones, les recettes, les monstres et la base. Cette refonte remplace la tâche bonus IG-5
+(Tempête et Rat sont dans la version 2).
+
+- **Milestone** : `Sprint 3 — Version 2` (18/12 → 04/01) · **Label en plus** : `v2`
+- Les commits citent la tâche (`[MOT] V2-3 …`) ; quand les issues existent sur GitHub, ajouter aussi `#numéro`.
+
+### Tâches terminées le 18/12
+
+| N° | Rôle responsable | Tâche | Résultat (vérifiable dans le dépôt) |
+|---|---|---|---|
+| V2-1 | PO | Nouvelles règles : jeu de dés | `docs/CONCEPTION.md` (2 dés au choix, chemin unique, fin au premier arrivé, dé des monstres) |
+| V2-2 | DevMO | Nouveau plateau en tile mapping | `outils/generer_plateau.py`, `resources/tilemap`, `Plateau`, `TileMap` (tuiles de 40 px), 42 cases |
+| V2-3 | DevMO | Cases spéciales (polymorphisme) | `Case` + 11 sous-classes, dont `CaseEvenement` → Bouchon, Raccourci, Station, Boue |
+| V2-4 | DevMO | Dés animés et phases du tour | `De`, `DeJoueur`, `DeMonstre`, `FaceMonstre`, machine à états `Jeu.Phase` |
+| V2-5 | DevMO | Pions animés, récolte en passant | `Pion` (file d'étapes, sauts), changement fermier → camion → chef |
+| V2-6 | DevMO | Cartes de la version 2 | `Carte`, `CarteAttaque` (méthode patron), 7 cartes, `Pioche`, `liste_cartes.txt` |
+| V2-7 | DevIG_MONSTER | Trois monstres et dé des monstres | `Monstre`, `Sanglier`, `Tempete`, `Rat`, `GestionMonstres` |
+| V2-8 | DevIG_MONSTER | Interface dessinée et mise à l'échelle | package `ig` : `Ecran`, `Bouton`, `ChampTexte`, 7 écrans, `DessinCarte`, `Theme` |
+| V2-9 | DevIG_MONSTER | Effets visuels et sons | `Effets`, `Easing`, `Horloge`, `Son`, `resources/sons`, `outils/generer_sons.py` |
+| V2-10 | DevBDD | Données de la base version 2 | `donnees_base.sql` (24 cartes), `TestSQL` (40/40), types d'actions (`CONTRAT_CODE.md` §8) |
+| V2-11 | DevMO | Réseau : rejouer les coups des autres postes | `Jeu` : actions DES, CHOIX, CARTE, DE_MONSTRE, ATTAQUE_* rejouées dans l'ordre |
+| V2-12 | SM | Tests de la version 2 | `TestMoteur` (76/76, 300 parties), `TestSQL` (40/40), 4 parties à 4 robots + 1 partie avec l'interface (`outils/test`) |
+| V2-13 | SM | Documentation et diagrammes à jour | `README.md`, `CONTRAT_CODE.md`, `CONCEPTION.md`, diagrammes 01 à 11 et 14 |
+
+### Tâches à faire
+
+| N° | Rôle | Tâche | Début | Fin | Fini quand |
+|---|---|---|---|---|---|
+| V2-14 | DevBDD | Relancer `donnees_base.sql` sur nemrod | 21/12 | 22/12 | `TestSQL` affiche 40 réussis sur la base de l'école |
+| V2-15 | PO | Test d'acceptation à 4 PC en salle de TP | 04/01 | 05/01 | Une partie complète à 4 postes sans erreur, même classement partout |
+| V2-16 | Toute l'équipe | Relecture du code de sa partie (revue) | 21/12 | 04/01 | Chaque responsable peut expliquer ses classes à l'oral |
+| V2-17 | SM | Review et rétrospective du Sprint 3 | 04/01 | 04/01 | Compte rendu dans le dépôt (`docs/`) |
+
+Les tâches PO-4, SM-5 et DEV-1 (diapos, vidéo, rapports) restent prévues du 04/01 au 11/01.

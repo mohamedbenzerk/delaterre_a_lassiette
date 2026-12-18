@@ -1,55 +1,57 @@
 @startuml 04_classes_ig_sql
 !include style.iuml
-title Diagramme de classes — Packages ig (écrans) et sql (accès à la base)\nSignatures exactes : docs/CONTRAT_CODE.md
+title Diagramme de classes — Packages ig (écrans) et sql (accès à la base), version 2\nSignatures exactes : docs/CONTRAT_CODE.md
 allowmixing
 
 package "ig" #EAF3FB {
   class FenetreDeJeu <<extends JFrame>> {
     - timer : Timer
-    - cartes : CardLayout
+    - ecran : Ecran
     - jeu : Jeu
     - idJoueur, idPartie, idPion : int
     --
-    + FenetreDeJeu()
-    + afficherEcran(nom : String) : void
+    + afficher(e : Ecran) : void
     + demarrerPartie(idPartie : int, idPionLocal : int) : void
-    + demarrerPartieLocale() : void
-    + getJeu() : Jeu
+    + demarrerPartieLocale(nbJoueurs : int) : void
     + actionPerformed(e : ActionEvent) : void
     + {static} main(args : String[]) : void
   }
-  class EcranConnexion <<extends JPanel>> {
-    - champPseudo : JTextField
-    - boutonValider : JButton
-    + valider() : void
-  }
-  class EcranSalleAttente <<extends JPanel>> {
-    - listeParties : JList<String>
-    - listeJoueurs : JList<String>
-    - boutonCreer : JButton
-    - boutonRejoindre : JButton
-    - boutonPret : JButton
-    - boutonLancer : JButton
-    + rafraichir() : void
-  }
-  class EcranChoixRecette <<extends JPanel>> {
-    - boutonsRecettes : List<JButton>
-    + choisir(idRecette : int) : void
-  }
-  class PanneauPlateau <<extends JPanel>> {
-    - image : BufferedImage
+  class Panneau <<extends JPanel>> {
+    - echelle : double
     + paintComponent(g : Graphics) : void
   }
-  class PanneauHUD <<extends JPanel>> {
-    - zonesCartes : Rectangle[]
-    + paintComponent(g : Graphics) : void
-    + mouseClicked(e : MouseEvent) : void
-    - choisirCible() : Pion
+  abstract class Ecran {
+    # composants : List<Composant>
+    + entrer() / sortir() : void
+    + miseAJour() : void
+    + rendu(g : Graphics2D) : void
+    # {abstract} dessiner(g : Graphics2D) : void
+    + sourisBougee / sourisAppuyee / sourisRelachee
+    + touche(e : KeyEvent) : void
   }
-  class EcranClassement <<extends JPanel>> {
-    - tableau : JTable
-    + afficher(idPartie : int) : void
+  abstract class Composant {
+    # x, y, largeur, hauteur : double
+    + {abstract} rendu(g : Graphics2D) : void
+    + {abstract} clic() : void
   }
+  class Bouton
+  class ChampTexte
+  class EcranAccueil
+  class EcranRegles
+  class EcranConnexion
+  class EcranSalleAttente
+  class EcranChoixRecette
+  class EcranJeu {
+    - jeu : Jeu
+    - carteChoisie : Carte
+    + setJeu(jeu : Jeu) : void
+    - dessinerBadge(...)
+    - dessinerMain(...)
+    - dessinerPlateauDes(...)
+  }
+  class EcranClassement
+  class Theme <<utilitaire>>
+  class DessinCarte <<utilitaire>>
 }
 
 package "sql" #FBF4E6 {
@@ -114,18 +116,27 @@ package "sql" #FBF4E6 {
 database "MySQL" as BD
 
 
-FenetreDeJeu *-- EcranConnexion
-FenetreDeJeu *-- EcranSalleAttente
-FenetreDeJeu *-- EcranChoixRecette
-FenetreDeJeu *-- PanneauPlateau
-FenetreDeJeu *-- PanneauHUD
-FenetreDeJeu *-- EcranClassement
+FenetreDeJeu *-- Panneau
+FenetreDeJeu *-- "7" Ecran
+Ecran *-- "0..*" Composant
+Composant <|-- Bouton
+Composant <|-- ChampTexte
+Ecran <|-- EcranAccueil
+Ecran <|-- EcranRegles
+Ecran <|-- EcranConnexion
+Ecran <|-- EcranSalleAttente
+Ecran <|-- EcranChoixRecette
+Ecran <|-- EcranJeu
+Ecran <|-- EcranClassement
+EcranJeu ..> DessinCarte
 
 EcranConnexion ..> JoueurSQL
 EcranSalleAttente ..> PartieSQL
 EcranSalleAttente ..> PionSQL
+EcranSalleAttente ..> MonstreSQL
 EcranChoixRecette ..> RecetteSQL
-EcranClassement ..> PionSQL
+EcranChoixRecette ..> PionSQL
+EcranClassement ..> JoueurSQL
 
 JoueurSQL ..> ConnexionBD
 PartieSQL ..> ConnexionBD
@@ -138,19 +149,16 @@ ActionSQL ..> LigneAction
 ConnexionBD --> BD : JDBC\n(PreparedStatement, ResultSet)
 
 note right of FenetreDeJeu
-  Comme dans le cours :
-  FenetreDeJeu extends JFrame
-  implements ActionListener.
-  Le Timer (40 ms) appelle
-  jeu.miseAJour() puis repaint().
-  Le CardLayout passe d'un écran à l'autre.
+  Comme dans le cours : FenetreDeJeu extends JFrame
+  implements ActionListener. Le Timer (40 ms) appelle
+  ecran.miseAJour() puis repaint().
+  Tout est dessiné dans un repère 1280 x 720,
+  agrandi ou réduit à la taille de l'écran.
 end note
-note right of PanneauHUD
-  Panneau de droite :
-  recette + inventaire,
-  les 3 cartes (cliquables),
-  journal des actions.
-  implements MouseListener
+note right of EcranJeu
+  Fiches des joueurs, main de cartes,
+  plateau des dés, journal, bannières.
+  Les règles sont dans moteur.Jeu.
 end note
 note bottom of ActionSQL
   La table ACTION sert de journal
