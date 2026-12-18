@@ -101,7 +101,7 @@ public class TestSQL {
             quatreIngredients &= recette.getIngredients().size() == 4;
         }
         verifier("4 ingrédients par recette", quatreIngredients);
-        verifier("36 cartes dans le catalogue", new CarteSQL().catalogue().size() == 36);
+        verifier("24 cartes dans le catalogue", new CarteSQL().catalogue().size() == 24);
     }
 
     /**
@@ -157,7 +157,7 @@ public class TestSQL {
      */
     private static void testerActions(int idPartie, int idPion) {
         ActionSQL actionSQL = new ActionSQL();
-        actionSQL.ajouter(idPartie, 2, idPion, "CARTE", 1, null, "Test : Avance 1 — Bœuf récolté");
+        actionSQL.ajouter(idPartie, 2, idPion, "CARTE", 1, null, "Test : Sécheresse — Bœuf récolté");
         actionSQL.ajouter(idPartie, 2, null, "MONSTRE", null, idPion, "x".repeat(300));
         List<LigneAction> lues = actionSQL.lireDepuis(idPartie, 0);
         verifier("2 actions relues", lues.size() == 2);
@@ -175,7 +175,7 @@ public class TestSQL {
      */
     private static void testerMain(int idPartie, int idPion) {
         CarteSQL carteSQL = new CarteSQL();
-        int[] cartes = {2, 2, 10};
+        int[] cartes = {2, 2, 6};
         for (int fois = 0; fois < 2; fois++) {
             for (int emplacement = 1; emplacement <= 3; emplacement++) {
                 carteSQL.retirerDeMain(idPion, emplacement);
@@ -186,8 +186,8 @@ public class TestSQL {
         }
         List<Carte> main = chercherPion(idPartie, idPion).getMain();
         verifier("main relue : 3 cartes", main.size() == 3);
-        verifier("deux fois Avance 2 puis Épouvantail", main.size() == 3
-                && main.get(0).getId() == 2 && main.get(1).getId() == 2 && main.get(2).getId() == 10);
+        verifier("deux fois Panne puis Épouvantail", main.size() == 3
+                && main.get(0).getId() == 2 && main.get(1).getId() == 2 && main.get(2).getId() == 6);
     }
 
     /**

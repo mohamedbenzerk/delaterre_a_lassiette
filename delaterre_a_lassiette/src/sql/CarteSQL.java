@@ -22,7 +22,7 @@ public class CarteSQL {
     private static final int TAILLE_MAIN = 3;
 
     /**
-     * Charge les 36 cartes (une par exemplaire), créées avec Carte.creer(...).
+     * Charge les 24 cartes (une par exemplaire), créées avec Carte.creer(...).
      *
      * @return le catalogue ; liste vide en cas d'erreur
      */

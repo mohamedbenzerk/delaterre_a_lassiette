@@ -14,7 +14,7 @@
 
 **creation_base.sql** — Le script supprime d'abord les anciennes tables, dans l'ordre des clés étrangères, puis crée les 11 tables en utf8mb4 (accents). Les tables de référence (recettes, ingrédients, cartes) ont des numéros fixes, les mêmes que dans le moteur. Les tables du jeu (joueurs, parties, pions, actions) ont des numéros automatiques (`AUTO_INCREMENT`). Des contraintes `UNIQUE` empêchent deux pions d'avoir le même ordre dans une partie, et `ON DELETE CASCADE` efface tout ce qui appartient à une partie quand on la supprime.
 
-**donnees_base.sql** — Il remplit les 9 ingrédients, les 4 recettes, leurs 16 compositions et les 10 sortes de cartes (36 cartes en tout). Les noms sont exactement ceux attendus par le moteur, qui reconnaît une carte ou un ingrédient d'après son nom. Le script se termine par des `SELECT` de vérification (9, 4, 16, 36).
+**donnees_base.sql** — Il remplit les 9 ingrédients, les 4 recettes, leurs 16 compositions et les 7 sortes de cartes de la version 2 (24 cartes en tout). Les noms sont exactement ceux attendus par le moteur, qui reconnaît une carte ou un ingrédient d'après son nom. Le script se termine par des `SELECT` de vérification (9, 4, 16, 24).
 
 **ConnexionBD** — Une seule connexion est ouverte pour tout le jeu, au premier appel de `get()`. Les identifiants sont lus dans `bd.properties`. Si la connexion a été fermée, elle est rouverte. Si le serveur ne répond pas après 5 secondes, `get()` renvoie `null` et affiche un message, sans faire planter le jeu.
 
@@ -26,7 +26,7 @@
 
 **PionSQL** — `listerPions` reconstruit les pions complets (position, états, recette, inventaire, main) en seulement 3 requêtes, quel que soit le nombre de joueurs, car elle est appelée toutes les 0,5 s. Les recettes sont chargées une seule fois et gardées en mémoire. Les ingrédients de l'inventaire sont les objets de la recette du pion : c'est ce qui permet au moteur de savoir si le plat est complet. En cas d'erreur, la liste est vide, jamais un pion à moitié chargé.
 
-**CarteSQL** — `catalogue` crée autant d'objets `Carte` que d'exemplaires, soit 36 cartes. `poserDansMain` et `retirerDeMain` écrivent la main ligne par ligne (emplacements 1 à 3). La clé (pion, emplacement) permet d'avoir deux fois la même carte.
+**CarteSQL** — `catalogue` crée autant d'objets `Carte` que d'exemplaires, soit 24 cartes. `poserDansMain` et `retirerDeMain` écrivent la main ligne par ligne (emplacements 1 à 3). La clé (pion, emplacement) permet d'avoir deux fois la même carte.
 
 **RecetteSQL** — Les 4 recettes et leurs ingrédients sont lus en une seule requête avec deux jointures (RECETTE, COMPOSITION, INGREDIENT), puis regroupés par recette en Java.
 
@@ -35,6 +35,14 @@
 **ActionSQL** — C'est la synchronisation entre les PC : un PC écrit une action, les autres lisent toutes les 0,5 s les actions dont le numéro est plus grand que la dernière déjà lue. Les colonnes vides sont relues comme `null` (et pas 0) grâce à `wasNull()`. Un texte de plus de 255 caractères est coupé avant d'être enregistré.
 
 **TestSQL** — 40 vérifications automatiques pour BDD-1 à BDD-4 (joueur, partie, case d'un pion relue, tour du monstre, actions, main, recette, inventaire, monstres, fin de partie). Toutes les données de test sont effacées à la fin. Les modes `ecrire` et `ecouter` servent au test entre deux PC.
+
+## Version 2 (jeu de dés, 18/12/2026)
+- Les tables et les classes du package `sql` ne changent pas.
+- `donnees_base.sql` contient les nouvelles cartes : Sécheresse, Panne, Vol, Appât, Bouclier, Épouvantail, Turbo (ids 1 à 7).
+  **Il faut relancer `donnees_base.sql` sur nemrod** (il efface et remplit les tables de référence).
+- La table `ACTION` reçoit de nouveaux types : `DES` (les 2 dés, texte `"a;b"`), `CHOIX`, `DE_MONSTRE` (face 1 à 6),
+  `ATTAQUE_SANGLIER`, `ATTAQUE_TEMPETE`, `ATTAQUE_RAT`, `RECOLTE` (voir `docs/CONTRAT_CODE.md`, section 8).
+  `id_pion_auteur` contient le pion du poste qui a écrit la ligne.
 
 ## Messages de commit
 - `[SQL] BDD-1 : scripts de création et de données de la base (docs/sql)`
