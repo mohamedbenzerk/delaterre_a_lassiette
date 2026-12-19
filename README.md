@@ -11,7 +11,8 @@ Récolte les ingrédients de ta recette à la Ferme, livre-les par la Route, cui
 1. NetBeans : *File → Open Project* → `delaterre_a_lassiette`, puis *Run Project* (classe `ig.FenetreDeJeu`).
 2. **Partie locale** (2 à 4 joueurs sur un seul PC) : rien à configurer.
 3. **Partie en réseau** : copier `bd.properties.exemple` en `bd.properties` et le remplir avec les identifiants
-   donnés par l'encadrant (base créée avec `docs/sql/creation_base.sql` puis `docs/sql/donnees_base.sql`).
+   donnés par l'encadrant. Pour créer ou remettre à zéro la base : clic droit sur `sql/InstallationBase.java`
+   → *Run File*, puis taper `OUI` (il exécute `docs/sql/creation_base.sql` puis `docs/sql/donnees_base.sql`).
 
 Commandes dans la partie : clic sur le plateau des dés ou **Espace** pour lancer, survol d'un dé pour voir où il mène,
 clic ou **1** / **2** pour le choisir, clic sur une carte pour la jouer (puis sur un adversaire si c'est une attaque).

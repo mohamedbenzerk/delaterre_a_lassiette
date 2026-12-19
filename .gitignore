@@ -34,5 +34,5 @@ bd.properties
 # Le pilote JDBC du dossier lib/ doit être partagé avec toute l'équipe
 !lib/*.jar
 !**/lib/*.jar
-# Fichiers reçus de Claude sur ce PC (pas pour le dépôt)
-Claude outputs/
+# Dossiers de fichiers reçus ou produits sur ce PC (pas pour le dépôt)
+*outputs/

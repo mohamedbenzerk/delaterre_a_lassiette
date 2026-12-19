@@ -48,7 +48,7 @@ La refonte a été codée par DevMO (intégrateur). Chaque rôle reste responsab
 | moteur | `De`, `DeJoueur`, `DeMonstre`, `FaceMonstre` | DevMO |
 | moteur | `TileMap`, `Monstre`, `Sanglier`, `Tempete`, `Rat`, `GestionMonstres` | DevIG_MONSTER |
 | ig | `FenetreDeJeu`, `Ecran`, `Composant`, `Bouton`, `ChampTexte`, `Theme`, `DessinCarte`, `EcranJeu`, `EcranAccueil`, `EcranRegles`, `EcranConnexion`, `EcranSalleAttente`, `EcranChoixRecette`, `EcranClassement` | DevIG_MONSTER |
-| sql | `ConnexionBD`, `OutilsSQL`, `JoueurSQL`, `PartieSQL`, `PionSQL`, `CarteSQL`, `RecetteSQL`, `MonstreSQL`, `ActionSQL`, `LigneAction`, `TestSQL` | DevBDD |
+| sql | `ConnexionBD`, `OutilsSQL`, `JoueurSQL`, `PartieSQL`, `PionSQL`, `CarteSQL`, `RecetteSQL`, `MonstreSQL`, `ActionSQL`, `LigneAction`, `TestSQL`, `InstallationBase` | DevBDD |
 | docs/sql | `creation_base.sql` (inchangé), `donnees_base.sql` (nouvelles cartes) | DevBDD |
 
 ## 4. Règles du jeu (résumé)
@@ -211,6 +211,10 @@ Les signatures du package `sql` ne changent pas (voir les classes). Changements 
 - `donnees_base.sql` : 7 sortes de cartes, **24 cartes** (ids 1 à 7 dans l'ordre de `liste_cartes.txt`).
 - `TestSQL` : vérifie 24 cartes au lieu de 36.
 - Nouveaux types de lignes dans `ACTION` (colonne `type`, VARCHAR(20)) : voir section 8.
+- `InstallationBase` (programme seul, `main`) : exécute `creation_base.sql` puis `donnees_base.sql` avec la connexion
+  de `bd.properties`, après avoir demandé de taper `OUI` (toutes les tables sont effacées puis recréées).
+- Table `MONSTRE` : à chaque attaque, l'hôte appelle `MonstreSQL.sauvegarder(idPartie, type, zone, indexCase)`
+  avec la case de la cible (dernière attaque de chaque monstre).
 
 ## 8. Réseau : qui écrit quoi dans la base
 
@@ -228,7 +232,8 @@ Chaque poste relit la base toutes les 0,5 s (`ActionSQL.lireDepuis`, `PionSQL.li
 
 - Le poste qui joue calcule tout, anime, puis **à la fin du coup** écrit les pions modifiés (`PION`, `INVENTAIRE`, `MAIN`), les actions et `PARTIE.ordre_courant` (0 = tour des monstres) ou `etat = 'TERMINEE'`.
 - Les autres postes rejouent les actions **dans l'ordre**, puis recopient l'état des pions quand plus rien ne bouge (les pions sautent jusqu'à leur nouvelle case).
-- Le tour des monstres est calculé par l'**hôte** (ordre 1), puis écrit comme un coup normal.
+- Le tour des monstres est calculé par l'**hôte** (ordre 1), puis écrit comme un coup normal ; l'hôte met aussi à jour
+  la ligne du monstre dans `MONSTRE` (case de la cible).
 
 ## 9. Fichiers de ressources
 

@@ -25,7 +25,7 @@ et les listes `FERME`, `ROUTE`, `CUISINE` (sorte de chaque case), puis relancer.
 
 ## Tester une partie réseau avec des robots
 
-1. Créer la base de test (scripts `docs/sql/creation_base.sql` puis `donnees_base.sql`) et remplir `bd.properties`.
+1. Remplir `bd.properties`, puis créer la base de test avec `sql.InstallationBase` (taper `OUI`).
 2. Compiler le projet (NetBeans : *Clean and Build*), puis compiler le robot :
    `javac -cp build/classes;lib/mariadb-java-client-2.7.6.jar -d build/classes ../outils/test/BotPoste.java`
    (sous Linux ou macOS, remplacer `;` par `:`).

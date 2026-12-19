@@ -3,7 +3,9 @@
 ## Installation sur un PC
 1. Copier `bd.properties.exemple` en `bd.properties` (même dossier, à côté de `build.xml`) et remplir l'URL de la base, l'utilisateur et le mot de passe. Ce fichier n'est jamais envoyé sur GitHub.
 2. Le pilote JDBC est déjà dans `lib/` (`mariadb-java-client-2.7.6.jar`) et déjà déclaré dans NetBeans (Libraries). Il accepte les adresses `jdbc:mysql://` et fonctionne avec un serveur MySQL ou MariaDB.
-3. Sur nemrod : exécuter `docs/sql/creation_base.sql`, puis `docs/sql/donnees_base.sql`.
+3. Sur nemrod (réseau de l'école) : clic droit sur `sql/InstallationBase.java` → Run File, puis taper `OUI`.
+   Le programme exécute `docs/sql/creation_base.sql` puis `docs/sql/donnees_base.sql` et affiche les nombres
+   attendus (9 ingrédients, 4 recettes, 16 compositions, 24 cartes). On peut aussi lancer les deux scripts à la main.
 4. Clic droit sur `sql/TestSQL.java` → Run File : le bilan doit afficher « 40 réussis, 0 ratés ».
 
 ## Test entre deux PC (BDD-3)
@@ -30,7 +32,9 @@
 
 **RecetteSQL** — Les 4 recettes et leurs ingrédients sont lus en une seule requête avec deux jointures (RECETTE, COMPOSITION, INGREDIENT), puis regroupés par recette en Java.
 
-**MonstreSQL** — Le moteur enregistre le monstre sous le nom de sa zone : Sanglier (Ferme), Tempête (Route) ou Rat (Cuisine). `initialiser` crée donc les 3 monstres de la partie, une seule fois même si on l'appelle deux fois. `sauvegarder` met à jour la position (ou crée le monstre s'il manquait).
+**MonstreSQL** — Le moteur enregistre le monstre sous le nom de sa zone : Sanglier (Ferme), Tempête (Route) ou Rat (Cuisine). `initialiser` crée donc les 3 monstres de la partie, une seule fois même si on l'appelle deux fois. `sauvegarder` met à jour la position (ou crée le monstre s'il manquait) ; dans la version 2, l'hôte l'appelle à chaque attaque avec la case de la cible.
+
+**InstallationBase** — Petit programme qui installe ou remet à zéro la base : il lit les deux scripts du dossier `docs/sql`, les découpe en instructions (une instruction finit par `;` en fin de ligne, ce qui suit `--` est un commentaire) et les exécute avec la connexion de `ConnexionBD`. Il demande de taper `OUI` avant de commencer, car `creation_base.sql` efface toutes les tables.
 
 **ActionSQL** — C'est la synchronisation entre les PC : un PC écrit une action, les autres lisent toutes les 0,5 s les actions dont le numéro est plus grand que la dernière déjà lue. Les colonnes vides sont relues comme `null` (et pas 0) grâce à `wasNull()`. Un texte de plus de 255 caractères est coupé avant d'être enregistré.
 
@@ -39,13 +43,15 @@
 ## Version 2 (jeu de dés, 18/12/2026)
 - Les tables et les classes du package `sql` ne changent pas.
 - `donnees_base.sql` contient les nouvelles cartes : Sécheresse, Panne, Vol, Appât, Bouclier, Épouvantail, Turbo (ids 1 à 7).
-  **Il faut relancer `donnees_base.sql` sur nemrod** (il efface et remplit les tables de référence).
+  **Il faut réinstaller la base sur nemrod** avec `InstallationBase` (voir « Installation sur un PC »).
 - La table `ACTION` reçoit de nouveaux types : `DES` (les 2 dés, texte `"a;b"`), `CHOIX`, `DE_MONSTRE` (face 1 à 6),
   `ATTAQUE_SANGLIER`, `ATTAQUE_TEMPETE`, `ATTAQUE_RAT`, `RECOLTE` (voir `docs/CONTRAT_CODE.md`, section 8).
   `id_pion_auteur` contient le pion du poste qui a écrit la ligne.
+- La table `MONSTRE` est mise à jour par l'hôte à chaque attaque (zone et case de la cible).
 
 ## Messages de commit
 - `[SQL] BDD-1 : scripts de création et de données de la base (docs/sql)`
 - `[SQL] BDD-2 : ConnexionBD, JoueurSQL, PartieSQL, PionSQL + pilote JDBC dans lib/`
 - `[SQL] BDD-3 : ActionSQL, CarteSQL, tour du monstre (ordre_courant 0)`
 - `[SQL] BDD-4 : RecetteSQL, MonstreSQL, PionSQL complet, TestSQL (40 tests)`
+- `[SQL] V2-14, V2-15 : InstallationBase (base en un clic) et table MONSTRE remplie pendant la partie`

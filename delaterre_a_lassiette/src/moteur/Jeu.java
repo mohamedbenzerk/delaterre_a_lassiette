@@ -960,6 +960,10 @@ public final class Jeu {
                 final Pion cible = cibleMonstre;
                 noter("ATTAQUE_" + monstre.getType(), getPionLocal(), null, cible,
                         capitaliser(monstre.getNom()) + " " + monstre.getVerbe() + " " + cible + " !");
+                if (enReseau) {
+                    // table MONSTRE : case de la dernière attaque du monstre
+                    monstreSQL.sauvegarder(idPartie, monstre.getType(), cible.getZone().name(), cible.getIndexCase());
+                }
                 envoyerActions();
                 monstre.attaquer(cible.getXAffiche(), cible.getYAffiche(), () -> impactMonstre(monstre, cible));
                 break;
